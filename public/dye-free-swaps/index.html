@@ -1,0 +1,659 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The dye-free swap list, free from Ryva</title>
+<meta name="description" content="A free 14-page list: 26 everyday products whose labels list certified food dyes, each next to a similar product whose label lists none. Labels checked December 4, 2026.">
+<meta name="robots" content="noindex">
+<!--
+  The dye-free swap list: lead page (adapted from the Food Dyes, Plainly page; same script and flow).
+
+  One self-contained file, so it can be dropped into the website as it is. The only files it loads are the
+  two app screenshots on the thank-you page, from the website's own /screenshots folder.
+  Flow: name -> email -> four optional one-tap questions -> "check your email" + a section about Ryva.
+
+  Backend: POST https://api.ryva.health/api/leads (cloudflare/guide-leads.js), which stores the lead in
+  Supabase, emails the guide through Resend and forwards page events to PostHog. The page goes live when
+  CONFIG.turnstileSiteKey is set (see the script at the bottom). While it is empty the page shows a
+  "Preview" bar, sends nothing and never claims an email was sent.
+
+  Rules this page follows (ryva repo):
+  - docs/marketing/01-content-rules.md: no health claim beyond the evidence, no medical advice,
+    claims about Ryva match the current App Store build, the offer is stated only as plan §8 states it.
+  - CLAUDE.md "Security & Privacy": the questions are categories, never free text, and none asks about
+    a health condition. Name, email and answers must never go to PostHog as properties (see track()).
+  Every statement about dyes on this page is taken from the guide itself (Edition 1, December 2026).
+-->
+<style>
+  :root {
+    --paper: #FBFAF6;
+    --canvas: #F5F4EE;
+    --card: #FFFFFF;
+    --ink: #16281C;
+    --ink-2: #45534A;
+    --ink-3: #6B776F;
+    --line: #E2E0D6;
+    --green: #1F7A47;
+    --green-dark: #17603A;
+    --green-tint: #E3EFE6;
+    --gold: #E2B33A;
+    --gold-dark: #D3A22A;
+    --gold-tint: #F5EBD3;
+    --cover: #18281F;
+    --cover-accent: #8FD9A8;
+    --error: #A63A2C;
+    --radius: 14px;
+    --font: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--font);
+    font-size: 17px;
+    line-height: 1.5;
+  }
+  a { color: var(--green-dark); }
+  [hidden] { display: none !important; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+
+  /* Preview bar: only while the page isn't connected to a backend */
+  .preview {
+    background: var(--gold-tint);
+    color: #5B4614;
+    font-size: 14px;
+    text-align: center;
+    padding: 8px 16px;
+  }
+
+  header.site { padding: 18px 0 6px; }
+  .wordmark { font-weight: 800; font-size: 22px; letter-spacing: -0.02em; color: var(--green); text-decoration: none; }
+
+  .eyebrow {
+    font-size: 12.5px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase;
+    color: var(--green); margin: 0 0 10px;
+  }
+  h1 {
+    font-size: clamp(34px, 8.5vw, 56px); line-height: 1.04; letter-spacing: -0.035em;
+    font-weight: 800; margin: 0 0 14px; text-wrap: balance;
+  }
+  h2 { font-size: clamp(24px, 5.5vw, 32px); line-height: 1.15; letter-spacing: -0.025em; margin: 0 0 12px; text-wrap: balance; }
+  h3 { font-size: 18px; line-height: 1.3; margin: 0 0 4px; }
+  .sub { font-size: clamp(17px, 4.2vw, 20px); color: var(--ink-2); margin: 0 0 22px; max-width: 34em; }
+
+  /* Announcement bar */
+  .announce { background: var(--green); color: #fff; text-align: center; font-size: 15px; padding: 10px 16px; }
+  .announce b { background: #fff; color: var(--green-dark); border-radius: 999px; padding: 2px 9px; font-size: 12px; letter-spacing: .06em; margin-right: 8px; }
+
+  /* Hero: one centered column, so the eye goes headline -> guide -> form -> button */
+  .hero { text-align: center; padding-block: 18px 44px; }
+  .hero h1 { max-width: 15em; margin-inline: auto; }
+  .hero .sub { margin-inline: auto; }
+
+  /* The guide, fanned out. Drawn in CSS (sized in em) so the page needs no image. */
+  .fan { display: flex; justify-content: center; align-items: center; font-size: clamp(8px, 2.25vw, 13px); margin: 14px -20px 6px; padding: 1.4em 0 3em; overflow: hidden; }
+  .pg, .cover { aspect-ratio: 8.5 / 11; border-radius: .7em; text-align: left; flex: none; }
+  .pg {
+    width: 14.5em; background: #fff; border: 1px solid var(--line); padding: 1.3em 1.2em;
+    box-shadow: 0 .6em 1.6em -0.6em rgba(22,40,28,.35);
+  }
+  .pg.left { transform: rotate(-7deg) translateY(.6em); margin-right: -3.2em; padding-right: 4em; }
+  .pg.right { transform: rotate(7deg) translateY(.6em); margin-left: -3.2em; padding-left: 4em; }
+  .pg .pe { font-size: .5em; font-weight: 700; letter-spacing: .14em; color: var(--green); }
+  .pg .pt { font-size: 1.15em; font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; margin: .25em 0 .7em; }
+  .pg .r { display: flex; align-items: center; gap: .5em; padding: .42em 0; border-top: 1px solid var(--line); }
+  .pg .r i { width: .85em; height: .85em; border-radius: 50%; flex: none; }
+  .pg .r b { font-size: .62em; width: 4.6em; flex: none; white-space: nowrap; }
+  .pg.right .r u { display: none; }
+  .pg.right .pt { font-size: 1em; }
+  .pg .r u { display: block; height: .4em; border-radius: .2em; background: #DDDBD0; flex: 1; }
+  .pg .r em { font-style: normal; font-size: .42em; font-weight: 700; letter-spacing: .08em; padding: .25em .7em; border-radius: 99px; flex: none; }
+  .cover {
+    width: 17.5em; position: relative; z-index: 1; background: var(--cover); color: #F7F5EE;
+    padding: 1.6em 1.7em; display: flex; flex-direction: column;
+    box-shadow: 0 1.2em 2.6em -0.8em rgba(22,40,28,.55);
+  }
+  .cover .c-brand { font-weight: 800; color: var(--cover-accent); font-size: 1.1em; }
+  .cover .c-eyebrow { margin-top: auto; font-size: .5em; font-weight: 700; letter-spacing: .16em; color: var(--cover-accent); }
+  .cover .c-title { font-size: 2.5em; font-weight: 800; line-height: 1; letter-spacing: -0.04em; margin: .2em 0 .25em; }
+  .cover .c-sub { font-size: .68em; line-height: 1.4; color: #D9DDD6; }
+  .dots { display: flex; gap: .4em; margin: .9em 0 .8em; }
+  .dots i { width: 1.15em; height: 1.15em; border-radius: 50%; display: block; }
+  .pg .r em { border-radius: .5em; letter-spacing: 0; font-size: .5em; white-space: nowrap; }
+  .pg .r s { text-decoration: none; color: var(--green); font-size: .6em; font-weight: 700; }
+  .pg.left .r u { min-width: 1em; }
+  .cover .c-title { font-size: 2.3em; }
+  .dots.swap { align-items: center; gap: .3em; }
+  .dots.swap s { text-decoration: none; color: #AEB7AF; font-size: .7em; }
+  .dots.swap i + i { margin-left: .7em; }
+  .cover .c-foot { border-top: 1px solid rgba(255,255,255,.18); padding-top: .8em; font-size: .46em; color: #AEB7AF; }
+
+  /* Form card */
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 26px 22px; max-width: 520px; margin-inline: auto; border: 1.5px solid var(--green);
+    box-shadow: 0 1px 2px rgba(22,40,28,.04), 0 16px 36px -22px rgba(22,40,28,.35);
+  }
+  label.field, .q-title { display: block; font-weight: 800; font-size: 23px; letter-spacing: -0.02em; margin: 0 0 14px; }
+  label.field, .q-title.big { font-size: clamp(25px, 6.4vw, 30px); line-height: 1.15; margin-bottom: 18px; text-wrap: balance; }
+  .fields { display: grid; gap: 12px; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  input[type=email], input[type=text] {
+    width: 100%; font: inherit; font-size: 17px; color: var(--ink);
+    padding: 16px; border: 1.5px solid #C9C7BB; border-radius: 10px; background: var(--canvas); text-align: center;
+  }
+  input[type=email]:focus-visible, input[type=text]:focus-visible, .btn:focus-visible, .opt:focus-visible, .link:focus-visible, a:focus-visible {
+    outline: 3px solid rgba(31,122,71,.35); outline-offset: 2px; border-color: var(--green);
+  }
+  .btn {
+    display: block; width: 100%; margin-top: 16px;
+    font: inherit; font-size: 20px; font-weight: 800; color: #fff; text-align: center; text-decoration: none;
+    text-transform: uppercase; letter-spacing: .01em;
+    background: var(--green); border: 0; border-radius: 999px; padding: 19px 20px; cursor: pointer;
+    box-shadow: 0 8px 18px -8px rgba(23,96,58,.7);
+  }
+  .btn:hover { background: var(--green-dark); }
+  .btn:disabled { opacity: .7; cursor: default; }
+  .quick { font-weight: 600; font-size: 15.5px; margin: 14px 0 0; }
+  .proof { font-size: 15.5px; color: var(--ink-2); margin: 22px 0 0; }
+  .fine { font-size: 13.5px; color: var(--ink-3); margin: 12px 0 0; }
+  .error { color: var(--error); font-size: 14.5px; margin: 8px 0 0; }
+  .suggest { font-size: 14.5px; margin: 8px 0 0; }
+  .link { font: inherit; color: var(--green-dark); background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
+  .hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; } /* honeypot */
+
+  /* Questions */
+  .sent { background: var(--green-tint); border-radius: 10px; padding: 10px 12px; font-size: 14.5px; margin: 0 0 16px; }
+  .progress { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--ink-3); margin-bottom: 12px; }
+  .bar { flex: 1; height: 6px; background: var(--canvas); border-radius: 3px; overflow: hidden; }
+  .bar span { display: block; height: 100%; background: var(--green); border-radius: 3px; transition: width .25s ease; }
+  .q-why { font-size: 14.5px; color: var(--ink-3); margin: -8px 0 14px; }
+  .opts { display: grid; gap: 8px; }
+  .opt {
+    font: inherit; font-size: 17.5px; font-weight: 600; text-align: center; color: var(--ink);
+    background: #fff; border: 1.5px solid #C9C7BB; border-radius: 999px; padding: 14px 16px; cursor: pointer;
+  }
+  .opt:hover { border-color: var(--green); background: #F7FBF8; }
+  .opt[aria-pressed=true] { border-color: var(--green); background: var(--green-tint); font-weight: 600; }
+  .q-nav { display: flex; justify-content: space-between; margin-top: 14px; font-size: 14.5px; }
+
+  /* Below the fold */
+  .inside { background: var(--canvas); border-top: 1px solid var(--line); padding: 40px 0 44px; }
+  .inside .eyebrow, .inside h2 { text-align: center; }
+  .inside h2 { max-width: 18em; margin-inline: auto; }
+  .grid { display: grid; gap: 14px; margin-top: 20px; }
+  @media (min-width: 720px) { .grid { grid-template-columns: repeat(3, 1fr); } }
+  .tile { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; }
+  .tile p { margin: 0; font-size: 15.5px; color: var(--ink-2); }
+  .tile .num { font-size: 13px; font-weight: 700; color: var(--green); letter-spacing: .08em; }
+  .checked { display: grid; gap: 10px; margin: 24px 0 0; padding: 0; list-style: none; font-size: 15.5px; color: var(--ink-2); }
+  @media (min-width: 720px) { .checked { grid-template-columns: repeat(3, 1fr); gap: 14px; } }
+  .checked li { padding-left: 26px; position: relative; }
+  .checked li::before { content: ""; position: absolute; left: 0; top: .45em; width: 14px; height: 8px; border-left: 2.5px solid var(--green); border-bottom: 2.5px solid var(--green); transform: rotate(-45deg) translateY(-3px); }
+  .note { background: var(--gold-tint); border-radius: var(--radius); padding: 14px 16px; font-size: 15px; margin-top: 24px; }
+
+  /* The thank-you page: "check your email", then the section about Ryva */
+  .done { text-align: center; padding-block: 22px 34px; }
+  .done h1 { max-width: 13em; margin-inline: auto; }
+  .done h1:focus { outline: none; } /* focused by script so screen readers announce the new page */
+  .done .congrats { font-size: clamp(22px, 5.8vw, 32px); font-weight: 800; line-height: 1.15; letter-spacing: -0.025em; margin: 0; text-wrap: balance; }
+  .done .fan { margin-top: 6px; padding-bottom: 2.4em; }
+  .done .meantime { font-size: clamp(20px, 5.2vw, 27px); line-height: 1.25; color: var(--ink-2); max-width: 20em; margin: 0 auto; text-wrap: balance; }
+  .done .small { margin: 0 auto 18px; max-width: 34em; }
+  .ryva { background: var(--canvas); border-top: 1px solid var(--line); padding: 40px 0 46px; text-align: center; }
+  .ryva h2 { max-width: 17em; margin-inline: auto; }
+  .ryva .sub { margin-inline: auto; }
+  .feature { display: grid; gap: 20px; align-items: center; margin-top: 38px; }
+  .feature h3 { font-size: clamp(23px, 5.4vw, 30px); font-weight: 800; line-height: 1.15; letter-spacing: -0.025em; margin: 0 0 8px; }
+  .feature p { font-size: 17px; color: var(--ink-2); margin: 0 auto; max-width: 25em; }
+  .feature .step { font-size: 13px; font-weight: 700; letter-spacing: .1em; color: var(--green); margin: 0 0 6px; }
+  .shot { display: block; width: min(64vw, 250px); height: auto; margin-inline: auto; background: #111; border: 6px solid #111; border-radius: 30px; box-shadow: 0 22px 40px -22px rgba(22,40,28,.6); }
+  .feature .dots { justify-content: center; font-size: 22px; margin: 0 0 14px; }
+  .feature.plain { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 26px 20px; max-width: 520px; margin-inline: auto; }
+  @media (min-width: 720px) {
+    .feature.pic { grid-template-columns: 1fr 1fr; gap: 48px; text-align: left; max-width: 760px; margin-inline: auto; }
+    .feature.pic p { margin-inline: 0; }
+    .feature.flip .shot { order: 2; }
+  }
+  .ryva-cta { background: var(--card); border: 1.5px solid var(--green); border-radius: var(--radius); padding: 24px 22px; max-width: 520px; margin: 38px auto 0; }
+  .ryva-cta h3 { font-size: 23px; font-weight: 800; letter-spacing: -0.02em; }
+  .ryva-cta .btn { margin-top: 10px; }
+  .small { font-size: 13.5px; color: var(--ink-3); }
+
+  footer.site { padding: 26px 0 40px; font-size: 13px; color: var(--ink-3); }
+  footer.site p { margin: 0 0 8px; max-width: 60em; }
+  footer.site a { color: var(--ink-3); }
+
+  @media (prefers-reduced-motion: reduce) { .bar span { transition: none; } }
+</style>
+</head>
+<body>
+
+<div class="preview" id="previewBar" hidden>Preview: this page isn't connected yet. Nothing you enter is sent or saved, and no email goes out.</div>
+
+<div class="announce"><b>NEW</b>The dye-free swap list: 26 pairs, every label checked on December 4, 2026.</div>
+
+<header class="site">
+  <div class="wrap"><a class="wordmark" href="https://ryva.health" aria-label="Ryva home">Ryva</a></div>
+</header>
+
+<!-- ───────────── View 1: the lead page ───────────── -->
+<main id="viewLead">
+  <div class="wrap hero">
+    <h1>Get the free dye-free swap list.</h1>
+    <p class="sub">26 everyday products whose labels list certified dyes, each next to a similar one whose label lists none.</p>
+
+    <div class="fan" aria-hidden="true">
+      <div class="pg left">
+        <div class="pe">AT THE STORE</div><div class="pt">How to spot a certified dye</div>
+        <div class="r"><em style="background:#FBE9A6;color:#4A3B06">Red 40</em><u></u></div>
+        <div class="r"><em style="background:#FBE9A6;color:#4A3B06">FD&amp;C Yellow No. 5</em><u></u></div>
+        <div class="r"><em style="background:#FBE9A6;color:#4A3B06">yellow #5</em><u></u></div>
+        <div class="r"><em style="background:#FBE9A6;color:#4A3B06">Yellow 5 &amp; 6</em><u></u></div>
+        <div class="r"><em style="background:#FBE9A6;color:#4A3B06">Artificial Color (Red 40)</em><u></u></div>
+        <div class="r"><em style="background:#FBE9A6;color:#4A3B06">Blue 1 Lake</em><u></u></div>
+      </div>
+      <div class="cover">
+        <div class="c-brand">Ryva</div>
+        <div class="c-eyebrow">A FREE GUIDE FOR LABEL READERS</div>
+        <div class="c-title">The dye-free swap list</div>
+        <div class="c-sub">26 everyday products whose labels list certified food dyes, each next to a similar product whose label lists none. Aisle by aisle, with every label checked.</div>
+        <div class="dots swap">
+          <i style="background:#D9302C"></i><s>→</s><i style="background:#B8405E"></i><i style="background:#F7D51D"></i><s>→</s><i style="background:#D9A21B"></i><i style="background:#2F80E4"></i><s>→</s><i style="background:#3E8F7C"></i>
+        </div>
+        <div class="c-foot">Labels checked on each maker's own website · Edition 1 · December 4, 2026</div>
+      </div>
+      <div class="pg right">
+        <div class="pe">AISLE 1</div><div class="pt">Breakfast cereal</div>
+        <div class="r"><em style="background:#FBE9A6;color:#4A3B06">red 40</em><s>→</s><em style="background:#E3EFE6;color:#17603A">annatto</em></div>
+        <div class="r"><em style="background:#FBE9A6;color:#4A3B06">Red 40</em><s>→</s><em style="background:#E3EFE6;color:#17603A">annatto extract</em></div>
+        <div class="r"><em style="background:#FBE9A6;color:#4A3B06">Yellow 5 &amp; 6</em><s>→</s><em style="background:#E3EFE6;color:#17603A">caramel color</em></div>
+        <div class="r"><em style="background:#FBE9A6;color:#4A3B06">Blue 1</em><s>→</s><em style="background:#E3EFE6;color:#17603A">fruit juice color</em></div>
+        <div class="r"><em style="background:#FBE9A6;color:#4A3B06">Yellow 5</em><s>→</s><em style="background:#E3EFE6;color:#17603A">turmeric extract</em></div>
+      </div>
+    </div>
+
+    <div class="card" id="formCard">
+      <!-- Step 1: name. Nothing is sent yet; the name travels with the email in step 2. -->
+      <form id="nameForm" novalidate>
+        <p class="q-title big" id="nameTitle">What's your name?</p>
+        <div class="fields" role="group" aria-labelledby="nameTitle">
+          <label class="sr" for="firstName">First name</label>
+          <input id="firstName" name="given-name" type="text" autocomplete="given-name" autocapitalize="words" maxlength="40" placeholder="First name" required aria-describedby="nameMsg">
+          <label class="sr" for="lastName">Last name</label>
+          <input id="lastName" name="family-name" type="text" autocomplete="family-name" autocapitalize="words" maxlength="40" placeholder="Last name">
+        </div>
+        <div id="nameMsg" aria-live="polite"></div>
+        <button class="btn" type="submit">Let's start</button>
+        <p class="quick">Free. Takes about 30 seconds.</p>
+      </form>
+
+      <!-- Step 2: email. The lead is captured here, so nobody loses the guide by skipping the questions.
+           What they are agreeing to is stated in the footer (CONSENT_VERSION in guide-leads.js). -->
+      <form id="emailForm" novalidate hidden>
+        <label class="field" for="email">Where should I email it to?</label>
+        <input id="email" name="email" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" required aria-describedby="emailMsg">
+        <div class="hp" aria-hidden="true"><label>Leave this empty <input type="text" id="website" name="website" tabindex="-1" autocomplete="off"></label></div>
+        <div id="emailMsg" aria-live="polite"></div>
+        <button class="btn" type="submit">Send my guide</button>
+        <p class="quick">Free. Takes about 30 seconds.</p>
+      </form>
+
+      <!-- The bot check. Always on the page (not inside a hidden form) so it starts working as soon as the
+           page loads; it takes up no room unless it has to ask the visitor something. -->
+      <div id="turnstileBox"></div>
+
+      <!-- Steps 3-6: four optional one-tap questions. -->
+      <div id="questions" hidden>
+        <p class="sent" id="sentLine"></p>
+        <div class="progress"><span id="qCount"></span><div class="bar"><span id="qBar"></span></div></div>
+        <div id="qBody" aria-live="polite"></div>
+        <div class="q-nav">
+          <button class="link" type="button" id="qBack">Back</button>
+          <button class="link" type="button" id="qSkip">Skip this one</button>
+        </div>
+      </div>
+    </div>
+
+    <p class="proof">14 pages · 25 sources you can check · Labels as of December 4, 2026</p>
+  </div>
+
+  <section class="inside" aria-labelledby="insideTitle">
+    <div class="wrap">
+      <p class="eyebrow">What's inside</p>
+      <h2 id="insideTitle">One claim per row: this label lists dyes, that one lists none.</h2>
+      <div class="grid">
+        <div class="tile"><div class="num">PAGES 4–9</div><h3>The swap list</h3><p>26 pairs across cereal, candy and fruit snacks, chips, drinks, yogurt, baking, and condiments. Dye names are copied the way each label writes them.</p></div>
+        <div class="tile"><div class="num">PAGE 3</div><h3>What a row means</h3><p>What the list claims and what it doesn't. Colors from other sources are color additives too, and we show them.</p></div>
+        <div class="tile"><div class="num">PAGE 10</div><h3>How to spot a certified dye</h3><p>The whole method on one page, with the five ways labels write a dye's name. It works on products that aren't on the list.</p></div>
+        <div class="tile"><div class="num">PAGE 11</div><h3>What's changing</h3><p>Red 3 leaves food on January 15, 2027, and what seven of the makers on this list have told FDA they'll do.</p></div>
+        <div class="tile"><div class="num">PAGE 12</div><h3>My swaps</h3><p>A blank page to print and fill in for the products your family actually buys.</p></div>
+        <div class="tile"><div class="num">PAGE 9</div><h3>What we left out, and why</h3><p>Kids' medicines, products we couldn't check on both sides, and where a photo or a store listing is missing.</p></div>
+      </div>
+      <ul class="checked">
+        <li>25 sources listed, so you can check anything we say</li>
+        <li>Every label read on its maker's own website on December 4, 2026. Recipes change, so the package has the final word</li>
+        <li>Free. No card, no app needed to read it</li>
+      </ul>
+      <p class="note"><strong>This isn't medical advice.</strong> It's general information for shoppers. For questions about your child's behavior, allergies or medicines, talk to your doctor or pharmacist.</p>
+    </div>
+  </section>
+</main>
+
+<!-- ───────────── View 2: "check your email", then the section about Ryva (shown after the questions) ───────────── -->
+<main id="viewRyva" hidden>
+  <div class="wrap done">
+    <h1 id="ryvaTitle" tabindex="-1">Check your email for your guide!</h1>
+    <p class="congrats" id="doneLine"></p>
+    <div id="doneFan" aria-hidden="true"></div>
+    <p class="small" id="sentTo"></p>
+    <p class="meantime">A list can only cover so many products. Scanning covers the one in your hand.</p>
+  </div>
+
+  <section class="ryva" aria-labelledby="ryvaHead">
+    <div class="wrap">
+      <p class="eyebrow">Meet Ryva</p>
+      <h2 id="ryvaHead">The list covers 26 swaps. For everything else, there's the label, and Ryva.</h2>
+      <p class="sub">Most of what's in your cart isn't on our list. Ryva is an iPhone app that scores the food and cosmetics you buy for your own goals, one scan at a time.</p>
+
+      <!-- Real app screens, the same files the ryva.health home page uses (voice-and-style: no mock-ups). -->
+      <div class="feature pic">
+        <img class="shot" src="/screenshots/scan-result.webp" width="800" height="1735" loading="lazy" alt="Ryva's scan result for a carton of milk, with a View Details button" onerror="this.hidden=true">
+        <div>
+          <p class="step">SCAN</p>
+          <h3>Scan the one in your hand.</h3>
+          <p>Scan the barcode, or take a photo of the ingredient list when there isn't one. Food and cosmetics both.</p>
+        </div>
+      </div>
+
+      <div class="feature pic flip">
+        <img class="shot" src="/screenshots/product-score.webp" width="800" height="1735" loading="lazy" alt="A product's page in Ryva showing a score of 75, grade B, and a Why this score button" onerror="this.hidden=true">
+        <div>
+          <p class="step">SCORE</p>
+          <h3>A score that follows your goals.</h3>
+          <p>Two people can scan the same product and get different scores, because the score follows what each of them cares about.</p>
+        </div>
+      </div>
+
+      <div class="feature plain">
+        <div>
+          <div class="dots" aria-hidden="true"><i style="background:#D9302C"></i><i style="background:#F7D51D"></i><i style="background:#F59A23"></i><i style="background:#2F80E4"></i><i style="background:#2A3F8F"></i><i style="background:#1FA37A"></i><i style="background:#E8457F"></i></div>
+          <p class="step">AVOID</p>
+          <h3>Dyes can go on your avoid list.</h3>
+          <p>If avoiding dyes is one of your goals, <strong>Artificial Colors</strong> is one of the entries you can add to your avoid list in the app.</p>
+        </div>
+      </div>
+
+      <div class="ryva-cta">
+        <h3>Try Ryva free for 7 days</h3>
+        <a class="btn" id="appStoreLink" href="https://apps.apple.com/app/id6761320113">Get Ryva on the App Store</a>
+        <p class="small" style="margin:10px 0 0">iPhone only. Ryva is a subscription. The App Store shows the price and handles the trial and renewal.</p>
+      </div>
+
+      <p class="small" style="max-width:40em;margin:20px auto 0">A Ryva score reflects your goals and the product data available. It isn't a safety certification, and product data can be incomplete, so the package label always has the final word.</p>
+    </div>
+  </section>
+</main>
+
+<footer class="site">
+  <div class="wrap">
+    <p>By entering your email you agree that Ryva will email you the guide and, now and then, a label-reading tip. Every email has an unsubscribe link. We use your name to address those emails and your answers to choose what to send. See our <a href="https://ryva.health/privacy">Privacy Policy</a>.</p>
+    <p>© 2026 Ryva. General information, not medical, legal or nutrition advice. It doesn't replace advice from your doctor or pharmacist. Ryva isn't affiliated with FDA or any agency named in the guide.</p>
+    <p><a href="https://ryva.health/privacy">Privacy Policy</a> · <a href="https://ryva.health/terms">Terms of Service</a> · <a href="mailto:support@ryva.health">support@ryva.health</a></p>
+  </div>
+</footer>
+
+<script>
+(function () {
+  "use strict";
+
+  // ── Configuration: the only things to change when the backend is hooked up ──────────────────────
+  var CONFIG = {
+    // The Ryva API (Cloudflare Worker, cloudflare/guide-leads.js). It only answers pages served from
+    // ryva.health, so the page has to live there.
+    apiBase: "https://api.ryva.health",
+    // Cloudflare Turnstile site key (public; the same widget the partner form uses). While this is empty
+    // the page runs in preview mode: nothing is sent, and the page says so instead of claiming an email
+    // went out. Add ?preview to the URL to force preview mode.
+    turnstileSiteKey: "0x4AAAAAACyx_PXcXB2w_c1E",
+    magnet: "dye-free-swaps",
+    appStoreUrl: "https://apps.apple.com/app/id6761320113",
+    // Apple campaign link (docs/marketing/07-measurement.md section 2). Both are needed for App Store
+    // Connect to report this page's views and downloads; `pt` is the provider token from App Store Connect.
+    providerToken: "",
+    campaignToken: "lead-dye-free-swaps"
+  };
+
+  // The four questions. Every answer is a fixed category: no free text, and nothing about a health
+  // condition, so no answer is health data (CLAUDE.md, data minimization). All four can be skipped.
+  var QUESTIONS = [
+    { id: "reason", title: "What brings you here?", why: "So we can send you information that fits you.",
+      options: [["kids", "I'm shopping for my kids"], ["cut_back", "I want to cut back on additives"],
+                ["news", "I keep seeing dyes in the news"], ["labels", "I want to read labels better"],
+                ["curious", "Just curious"]] },
+    { id: "age_range", title: "What's your age range?", why: "Optional. It helps us send information that's more specific to you.",
+      options: [["18_24", "18–24"], ["25_34", "25–34"], ["35_44", "35–44"], ["45_54", "45–54"],
+                ["55_64", "55–64"], ["65_plus", "65 or older"], ["no_answer", "Prefer not to say"]] },
+    { id: "gender", title: "What's your gender?", why: "Optional. It helps us send information that's more specific to you.",
+      options: [["woman", "Woman"], ["man", "Man"], ["no_answer", "Prefer not to say"]] },
+    { id: "checks_food", title: "How do you check your food today?", why: "Last one.",
+      options: [["app", "I scan it with an app"], ["labels", "I read the labels myself"],
+                ["sometimes", "Only now and then"], ["no", "I don't really check"]] }
+  ];
+
+  var COMMON_TYPOS = { "gmial.com": "gmail.com", "gmai.com": "gmail.com", "gmail.con": "gmail.com", "gmail.co": "gmail.com",
+    "gnail.com": "gmail.com", "gmal.com": "gmail.com", "gmail.cm": "gmail.com", "yaho.com": "yahoo.com", "yahoo.con": "yahoo.com",
+    "yhaoo.com": "yahoo.com", "hotmial.com": "hotmail.com", "hotmail.con": "hotmail.com", "outlok.com": "outlook.com",
+    "outlook.con": "outlook.com", "iclod.com": "icloud.com", "icloud.con": "icloud.com", "icould.com": "icloud.com" };
+
+  var preview = !CONFIG.turnstileSiteKey || /[?&]preview\b/.test(location.search);
+  var state = { firstName: "", lastName: "", email: "", answers: {}, step: 0, token: "" };
+  // Letters, spaces, hyphens and apostrophes, up to 40 characters: the same rule as cleanName() in
+  // cloudflare/guide-leads.js. No digits, dots or slashes, so a "name" can never carry a link into an email.
+  var NAME_RE = /^[\p{L}\p{M}][\p{L}\p{M}' \u2019-]{0,39}$/u;
+  // A random id for this page view only: kept in memory, never stored, never tied to the email.
+  var sid = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : "";
+  var $ = function (id) { return document.getElementById(id); };
+
+  // Analytics. Events go to our own Worker, which forwards a fixed list of event names to PostHog. The
+  // browser never talks to PostHog, so PostHog never sees the visitor's IP. RULE: an event name and a step
+  // number only. Never the email, never an answer (CLAUDE.md).
+  function track(name, step) {
+    if (preview || !sid) return;
+    try {
+      fetch(CONFIG.apiBase + "/api/leads/event", {
+        method: "POST", keepalive: true, headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ event: name, sid: sid, magnet: CONFIG.magnet, step: step })
+      }).catch(function () {});
+    } catch (e) { /* analytics must never break the page */ }
+  }
+
+  // Turnstile (bot check). Loaded only when configured; it shows a challenge only if it needs to. It starts
+  // as soon as the page loads, so the token is normally ready long before the email is typed. If someone is
+  // faster than the check (autofill), turnstileToken() waits for it instead of sending without one.
+  // The container must not be called "turnstile": an element's id becomes a global of the same name, which
+  // would stand in for the real window.turnstile when the script is blocked.
+  var turnstileWidget = null, tsToken = "", tsWaiters = [];
+  function tsSettle(token) { tsToken = token; if (token) { tsWaiters.splice(0).forEach(function (w) { w(token); }); } }
+  if (!preview) {
+    window.onLeadTurnstileReady = function () {
+      if (turnstileWidget !== null || !window.turnstile || typeof window.turnstile.render !== "function") return;
+      turnstileWidget = window.turnstile.render("#turnstileBox", {
+        sitekey: CONFIG.turnstileSiteKey, appearance: "interaction-only",
+        callback: tsSettle,
+        "expired-callback": function () { tsToken = ""; window.turnstile.reset(turnstileWidget); },
+        "error-callback": function () { tsToken = ""; }
+      });
+    };
+    var ts = document.createElement("script");
+    ts.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=onLeadTurnstileReady";
+    ts.async = true;
+    document.head.appendChild(ts);
+  }
+  // Resolves with the token, or with "" after 12 seconds (script blocked, or the check never finished).
+  function turnstileToken() {
+    if (tsToken) return Promise.resolve(tsToken);
+    return new Promise(function (resolve) {
+      var done = false;
+      var finish = function (t) { if (!done) { done = true; resolve(t); } };
+      tsWaiters.push(finish);
+      setTimeout(function () { finish(""); }, 12000);
+    });
+  }
+  // A token works once: after any send, get a fresh one for the next try.
+  function turnstileRenew() {
+    tsToken = "";
+    if (window.turnstile && turnstileWidget !== null) window.turnstile.reset(turnstileWidget);
+  }
+
+  // Stage "email" creates the lead and sends the guide; the reply carries a token that stage "answers"
+  // has to present, so nobody else can write answers onto this lead. In preview mode nothing leaves the page.
+  function send(stage, botToken) {
+    if (preview) return Promise.resolve({ ok: true, status: 200, json: function () { return Promise.resolve({}); } });
+    var headers = { "Content-Type": "application/json" };
+    var body = { stage: stage, magnet: CONFIG.magnet, sid: sid };
+    if (stage === "email") {
+      headers["X-Turnstile-Token"] = botToken || "";
+      body.email = state.email;
+      if (state.firstName) body.first_name = state.firstName;
+      if (state.lastName) body.last_name = state.lastName;
+      body.page = location.pathname;
+    } else {
+      body.token = state.token;
+      body.answers = state.answers;
+    }
+    return fetch(CONFIG.apiBase + "/api/leads", { method: "POST", headers: headers, body: JSON.stringify(body) });
+  }
+
+  // ── Step 1: name ─────────────────────────────────────────────────────────────────────────────
+  $("nameForm").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var first = $("firstName").value.trim().replace(/\s+/g, " ");
+    var last = $("lastName").value.trim().replace(/\s+/g, " ");
+    var problem = !first ? ["firstName", "Please enter your first name."]
+      : !NAME_RE.test(first) ? ["firstName", "Please use letters only in your first name."]
+      : last && !NAME_RE.test(last) ? ["lastName", "Please use letters only in your last name."] : null;
+    if (problem) {
+      $("nameMsg").innerHTML = '<p class="error"></p>';
+      $("nameMsg").firstChild.textContent = problem[1];
+      $(problem[0]).focus();
+      return;
+    }
+    state.firstName = first;
+    state.lastName = last;
+    $("nameForm").hidden = true;
+    $("emailForm").hidden = false;
+    $("email").focus({ preventScroll: true });
+    track("lead_name_completed");
+  });
+
+  // ── Step 2: email ────────────────────────────────────────────────────────────────────────────
+  function showMsg(html, cls) { $("emailMsg").innerHTML = html ? '<p class="' + cls + '">' + html + "</p>" : ""; }
+
+  $("emailForm").addEventListener("submit", function (e) {
+    e.preventDefault();
+    if ($("website").value) return;                       // honeypot filled: a bot
+    var email = $("email").value.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/.test(email)) {
+      showMsg("That doesn't look like an email address. Please check it.", "error");
+      $("email").focus();
+      return;
+    }
+    var domain = email.split("@")[1];
+    if (COMMON_TYPOS[domain] && $("email").dataset.confirmed !== email) {
+      var fixed = email.split("@")[0] + "@" + COMMON_TYPOS[domain];
+      $("email").dataset.confirmed = email;                // a second submit keeps what they typed
+      showMsg('Did you mean <button type="button" class="link" id="useFix"></button>? If not, press the button again.', "suggest");
+      $("useFix").textContent = fixed;
+      $("useFix").addEventListener("click", function () { $("email").value = fixed; showMsg("", ""); $("email").focus(); });
+      return;
+    }
+    state.email = email;
+    var btn = e.target.querySelector("button[type=submit]");
+    btn.disabled = true;
+    (preview ? Promise.resolve("") : turnstileToken()).then(function (botToken) {
+      return send("email", botToken);
+    }).then(function (r) {
+      if (!r.ok) { var failed = new Error("lead request failed"); failed.status = r.status; throw failed; }
+      return r.json();
+    }).then(function (data) {
+      state.token = (data && data.token) || "";
+      $("emailForm").hidden = true;
+      $("questions").hidden = false;
+      $("sentLine").textContent = preview
+        ? "Preview: no email was sent. On the live page this line confirms the guide is on its way."
+        : "Your guide is on its way to " + state.email + ".";
+      renderQuestion();
+      $("formCard").scrollIntoView({ block: "start", behavior: "smooth" });
+    }).catch(function (err) {
+      btn.disabled = false;
+      turnstileRenew();
+      showMsg(err && err.status === 429 ? "Too many tries from this connection. Please wait a little and try again."
+        : err && err.status === 403 ? "Our spam check didn't finish. Please press the button again. If it keeps happening, pause any ad blocker on this page."
+        : "Something went wrong on our side. Please try again, or email support@ryva.health.", "error");
+    });
+  });
+
+  // ── Steps 3-6: one question per screen, one tap each ─────────────────────────────────────────
+  function renderQuestion() {
+    var q = QUESTIONS[state.step];
+    $("qCount").textContent = "Question " + (state.step + 1) + " of " + QUESTIONS.length;
+    $("qBar").style.width = (state.step / QUESTIONS.length * 100) + "%";
+    $("qBack").style.visibility = state.step === 0 ? "hidden" : "visible";
+
+    var body = $("qBody");
+    body.innerHTML = "";
+    var title = document.createElement("p"); title.className = "q-title"; title.id = "qTitle"; title.textContent = q.title;
+    var why = document.createElement("p"); why.className = "q-why"; why.textContent = q.why;
+    var opts = document.createElement("div"); opts.className = "opts"; opts.setAttribute("role", "group"); opts.setAttribute("aria-labelledby", "qTitle");
+    q.options.forEach(function (o) {
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "opt"; b.textContent = o[1];
+      b.setAttribute("aria-pressed", String(state.answers[q.id] === o[0]));
+      b.addEventListener("click", function () { state.answers[q.id] = o[0]; next(); });
+      opts.appendChild(b);
+    });
+    body.appendChild(title); body.appendChild(why); body.appendChild(opts);
+    track("lead_question_viewed", state.step + 1);
+  }
+
+  function next() {
+    if (state.step < QUESTIONS.length - 1) { state.step += 1; renderQuestion(); return; }
+    // Answers are a bonus: if this request fails the lead still has their guide, so move on regardless.
+    (Object.keys(state.answers).length && (preview || state.token) ? send("answers") : Promise.resolve()).catch(function () {}).then(showRyva);
+  }
+  $("qSkip").addEventListener("click", function () { delete state.answers[QUESTIONS[state.step].id]; next(); });
+  $("qBack").addEventListener("click", function () { if (state.step > 0) { state.step -= 1; renderQuestion(); } });
+
+  // ── The thank-you page ───────────────────────────────────────────────────────────────────────
+  function showRyva() {
+    $("viewLead").hidden = true;
+    $("viewRyva").hidden = false;
+    // textContent, never innerHTML: the name and the email are whatever the visitor typed.
+    $("doneLine").textContent = "Congratulations" + (state.firstName ? ", " + state.firstName : "") + ": the dye-free swap list is yours.";
+    $("sentTo").textContent = preview
+      ? "Preview: no email was sent. On the live page this line says where the guide went."
+      : (state.email ? "Sent to " + state.email + ". " : "") + "It can take a few minutes. Check spam if you don't see it.";
+    // The same fanned guide as the first page, copied so the drawing lives in one place.
+    if (!$("doneFan").firstChild) $("doneFan").appendChild(document.querySelector("#viewLead .fan").cloneNode(true));
+    window.scrollTo(0, 0);
+    $("ryvaTitle").focus({ preventScroll: true });
+    track("lead_ryva_page_viewed");
+  }
+
+  var url = CONFIG.appStoreUrl;
+  if (CONFIG.providerToken) url += "?pt=" + encodeURIComponent(CONFIG.providerToken) + "&ct=" + encodeURIComponent(CONFIG.campaignToken) + "&mt=8";
+  $("appStoreLink").href = url;
+  $("appStoreLink").addEventListener("click", function () { track("lead_app_store_clicked"); });
+
+  if (preview) $("previewBar").hidden = false;
+  track("lead_page_viewed");
+  // ?view=ryva opens the second page directly, for review.
+  if (/[?&]view=ryva\b/.test(location.search)) showRyva();
+})();
+</script>
+</body>
+</html>
