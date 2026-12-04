@@ -292,11 +292,14 @@
         <label class="field" for="email">Where should I email it to?</label>
         <input id="email" name="email" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" required aria-describedby="emailMsg">
         <div class="hp" aria-hidden="true"><label>Leave this empty <input type="text" id="website" name="website" tabindex="-1" autocomplete="off"></label></div>
-        <div id="turnstileBox"></div>
         <div id="emailMsg" aria-live="polite"></div>
         <button class="btn" type="submit">Send my guide</button>
         <p class="quick">Free. Takes about 30 seconds.</p>
       </form>
+
+      <!-- The bot check. Always on the page (not inside a hidden form) so it starts working as soon as the
+           page loads; it takes up no room unless it has to ask the visitor something. -->
+      <div id="turnstileBox"></div>
 
       <!-- Steps 3-6: four optional one-tap questions. -->
       <div id="questions" hidden>
@@ -463,30 +466,52 @@
     } catch (e) { /* analytics must never break the page */ }
   }
 
-  // Turnstile (bot check). Loaded only when configured; it shows a challenge only if it needs to.
-  var turnstileWidget = null;
+  // Turnstile (bot check). Loaded only when configured; it shows a challenge only if it needs to. It starts
+  // as soon as the page loads, so the token is normally ready long before the email is typed. If someone is
+  // faster than the check (autofill), turnstileToken() waits for it instead of sending without one.
+  // The container must not be called "turnstile": an element's id becomes a global of the same name, which
+  // would stand in for the real window.turnstile when the script is blocked.
+  var turnstileWidget = null, tsToken = "", tsWaiters = [];
+  function tsSettle(token) { tsToken = token; if (token) { tsWaiters.splice(0).forEach(function (w) { w(token); }); } }
   if (!preview) {
-    // Rendered once, and only when the email step is on screen: a widget drawn into a hidden form can
-    // come up unsized. The container must not be called "turnstile": an element's id becomes a global of
-    // the same name, which would stand in for the real window.turnstile when the script is blocked.
     window.onLeadTurnstileReady = function () {
-      if (turnstileWidget !== null || !window.turnstile || $("emailForm").hidden) return;
-      turnstileWidget = window.turnstile.render("#turnstileBox", { sitekey: CONFIG.turnstileSiteKey, appearance: "interaction-only" });
+      if (turnstileWidget !== null || !window.turnstile || typeof window.turnstile.render !== "function") return;
+      turnstileWidget = window.turnstile.render("#turnstileBox", {
+        sitekey: CONFIG.turnstileSiteKey, appearance: "interaction-only",
+        callback: tsSettle,
+        "expired-callback": function () { tsToken = ""; window.turnstile.reset(turnstileWidget); },
+        "error-callback": function () { tsToken = ""; }
+      });
     };
     var ts = document.createElement("script");
     ts.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=onLeadTurnstileReady";
     ts.async = true;
     document.head.appendChild(ts);
   }
+  // Resolves with the token, or with "" after 12 seconds (script blocked, or the check never finished).
+  function turnstileToken() {
+    if (tsToken) return Promise.resolve(tsToken);
+    return new Promise(function (resolve) {
+      var done = false;
+      var finish = function (t) { if (!done) { done = true; resolve(t); } };
+      tsWaiters.push(finish);
+      setTimeout(function () { finish(""); }, 12000);
+    });
+  }
+  // A token works once: after any send, get a fresh one for the next try.
+  function turnstileRenew() {
+    tsToken = "";
+    if (window.turnstile && turnstileWidget !== null) window.turnstile.reset(turnstileWidget);
+  }
 
   // Stage "email" creates the lead and sends the guide; the reply carries a token that stage "answers"
   // has to present, so nobody else can write answers onto this lead. In preview mode nothing leaves the page.
-  function send(stage) {
+  function send(stage, botToken) {
     if (preview) return Promise.resolve({ ok: true, status: 200, json: function () { return Promise.resolve({}); } });
     var headers = { "Content-Type": "application/json" };
     var body = { stage: stage, magnet: CONFIG.magnet, sid: sid };
     if (stage === "email") {
-      headers["X-Turnstile-Token"] = (window.turnstile && turnstileWidget !== null && window.turnstile.getResponse(turnstileWidget)) || "";
+      headers["X-Turnstile-Token"] = botToken || "";
       body.email = state.email;
       if (state.firstName) body.first_name = state.firstName;
       if (state.lastName) body.last_name = state.lastName;
@@ -516,7 +541,6 @@
     state.lastName = last;
     $("nameForm").hidden = true;
     $("emailForm").hidden = false;
-    if (window.onLeadTurnstileReady) window.onLeadTurnstileReady();
     $("email").focus({ preventScroll: true });
     track("lead_name_completed");
   });
@@ -545,7 +569,9 @@
     state.email = email;
     var btn = e.target.querySelector("button[type=submit]");
     btn.disabled = true;
-    send("email").then(function (r) {
+    (preview ? Promise.resolve("") : turnstileToken()).then(function (botToken) {
+      return send("email", botToken);
+    }).then(function (r) {
       if (!r.ok) { var failed = new Error("lead request failed"); failed.status = r.status; throw failed; }
       return r.json();
     }).then(function (data) {
@@ -559,10 +585,9 @@
       $("formCard").scrollIntoView({ block: "start", behavior: "smooth" });
     }).catch(function (err) {
       btn.disabled = false;
-      // A used or expired bot-check token can't be sent twice: get a fresh one for the next try.
-      if (window.turnstile && turnstileWidget !== null) window.turnstile.reset(turnstileWidget);
+      turnstileRenew();
       showMsg(err && err.status === 429 ? "Too many tries from this connection. Please wait a little and try again."
-        : err && err.status === 403 ? "We couldn't confirm you're not a robot. Please try again."
+        : err && err.status === 403 ? "Our spam check didn't finish. Please press the button again. If it keeps happening, pause any ad blocker on this page."
         : "Something went wrong on our side. Please try again, or email support@ryva.health.", "error");
     });
   });
