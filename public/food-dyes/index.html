@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Food Dyes, Plainly: a free guide from Ryva</title>
+<title>Our full guide to navigating food dyes, free from Ryva</title>
 <meta name="description" content="A free 14-page guide: what the US food dyes are, what the research actually shows, how to spot them on a label, and what's changing in 2027.">
 <meta name="robots" content="noindex">
 <!--
@@ -143,12 +143,13 @@
   }
   .btn {
     display: block; width: 100%; margin-top: 16px;
-    font: inherit; font-size: 20px; font-weight: 800; color: var(--ink); text-align: center; text-decoration: none;
+    font: inherit; font-size: 20px; font-weight: 800; color: #fff; text-align: center; text-decoration: none;
     text-transform: uppercase; letter-spacing: .01em;
-    background: var(--gold); border: 0; border-radius: 999px; padding: 19px 20px; cursor: pointer;
-    box-shadow: 0 8px 18px -8px rgba(160,110,20,.7);
+    background: var(--green); border: 0; border-radius: 999px; padding: 19px 20px; cursor: pointer;
+    box-shadow: 0 8px 18px -8px rgba(23,96,58,.7);
   }
-  .btn:hover { background: var(--gold-dark); }
+  .btn:hover { background: var(--green-dark); }
+  .btn:disabled { opacity: .7; cursor: default; }
   .quick { font-weight: 600; font-size: 15.5px; margin: 14px 0 0; }
   .proof { font-size: 15.5px; color: var(--ink-2); margin: 22px 0 0; }
   .fine { font-size: 13.5px; color: var(--ink-3); margin: 12px 0 0; }
@@ -210,7 +211,7 @@
     .feature.pic p { margin-inline: 0; }
     .feature.flip .shot { order: 2; }
   }
-  .ryva-cta { background: var(--green-tint); border-radius: var(--radius); padding: 24px 22px; max-width: 520px; margin: 38px auto 0; }
+  .ryva-cta { background: var(--card); border: 1.5px solid var(--green); border-radius: var(--radius); padding: 24px 22px; max-width: 520px; margin: 38px auto 0; }
   .ryva-cta h3 { font-size: 23px; font-weight: 800; letter-spacing: -0.02em; }
   .ryva-cta .btn { margin-top: 10px; }
   .small { font-size: 13.5px; color: var(--ink-3); }
@@ -628,7 +629,7 @@
     $("viewLead").hidden = true;
     $("viewRyva").hidden = false;
     // textContent, never innerHTML: the name and the email are whatever the visitor typed.
-    $("doneLine").textContent = "Congratulations" + (state.firstName ? ", " + state.firstName : "") + ": Food Dyes, Plainly is yours.";
+    $("doneLine").textContent = "Congratulations" + (state.firstName ? ", " + state.firstName : "") + ": our full guide to navigating food dyes is yours.";
     $("sentTo").textContent = preview
       ? "Preview: no email was sent. On the live page this line says where the guide went."
       : (state.email ? "Sent to " + state.email + ". " : "") + "It can take a few minutes. Check spam if you don't see it.";
