@@ -1,0 +1,523 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Food Dyes, Plainly: a free guide from Ryva</title>
+<meta name="description" content="A free 14-page guide: what the US food dyes are, what the research actually shows, how to spot them on a label, and what's changing in 2027.">
+<meta name="robots" content="noindex">
+<!--
+  Food Dyes, Plainly: lead page.
+
+  One self-contained file (no external requests), so it can be dropped into the website as it is.
+  Flow: email -> four optional one-tap questions -> a page about Ryva.
+
+  Backend: POST https://api.ryva.health/api/leads (cloudflare/guide-leads.js), which stores the lead in
+  Supabase, emails the guide through Resend and forwards page events to PostHog. The page goes live when
+  CONFIG.turnstileSiteKey is set (see the script at the bottom). While it is empty the page shows a
+  "Preview" bar, sends nothing and never claims an email was sent.
+
+  Rules this page follows (ryva repo):
+  - docs/marketing/01-content-rules.md: no health claim beyond the evidence, no medical advice,
+    claims about Ryva match the current App Store build, the offer is stated only as plan §8 states it.
+  - CLAUDE.md "Security & Privacy": the questions are categories, never free text, and none asks about
+    a health condition. Email and answers must never go to PostHog as properties (see track()).
+  Every statement about dyes on this page is taken from the guide itself (Edition 1, December 2026).
+-->
+<style>
+  :root {
+    --paper: #FBFAF6;
+    --canvas: #F5F4EE;
+    --card: #FFFFFF;
+    --ink: #16281C;
+    --ink-2: #45534A;
+    --ink-3: #6B776F;
+    --line: #E2E0D6;
+    --green: #1F7A47;
+    --green-dark: #17603A;
+    --green-tint: #E3EFE6;
+    --gold: #E2B33A;
+    --gold-dark: #D3A22A;
+    --gold-tint: #F5EBD3;
+    --cover: #18281F;
+    --cover-accent: #8FD9A8;
+    --error: #A63A2C;
+    --radius: 14px;
+    --font: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--font);
+    font-size: 17px;
+    line-height: 1.5;
+  }
+  a { color: var(--green-dark); }
+  [hidden] { display: none !important; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+
+  /* Preview bar: only while the page isn't connected to a backend */
+  .preview {
+    background: var(--gold-tint);
+    color: #5B4614;
+    font-size: 14px;
+    text-align: center;
+    padding: 8px 16px;
+  }
+
+  header.site { padding: 18px 0 6px; }
+  .wordmark { font-weight: 800; font-size: 22px; letter-spacing: -0.02em; color: var(--green); text-decoration: none; }
+
+  .eyebrow {
+    font-size: 12.5px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase;
+    color: var(--green); margin: 0 0 10px;
+  }
+  h1 {
+    font-size: clamp(34px, 8.5vw, 56px); line-height: 1.04; letter-spacing: -0.035em;
+    font-weight: 800; margin: 0 0 14px; text-wrap: balance;
+  }
+  h2 { font-size: clamp(24px, 5.5vw, 32px); line-height: 1.15; letter-spacing: -0.025em; margin: 0 0 12px; text-wrap: balance; }
+  h3 { font-size: 18px; line-height: 1.3; margin: 0 0 4px; }
+  .sub { font-size: clamp(17px, 4.2vw, 20px); color: var(--ink-2); margin: 0 0 22px; max-width: 34em; }
+
+  /* Announcement bar */
+  .announce { background: var(--green); color: #fff; text-align: center; font-size: 15px; padding: 10px 16px; }
+  .announce b { background: #fff; color: var(--green-dark); border-radius: 999px; padding: 2px 9px; font-size: 12px; letter-spacing: .06em; margin-right: 8px; }
+
+  /* Hero: one centered column, so the eye goes headline -> guide -> form -> button */
+  .hero { text-align: center; padding-block: 18px 44px; }
+  .hero h1 { max-width: 15em; margin-inline: auto; }
+  .hero .sub { margin-inline: auto; }
+
+  /* The guide, fanned out. Drawn in CSS (sized in em) so the page needs no image. */
+  .fan { display: flex; justify-content: center; align-items: center; font-size: clamp(8px, 2.25vw, 13px); margin: 14px -20px 6px; padding: 1.4em 0 3em; overflow: hidden; }
+  .pg, .cover { aspect-ratio: 8.5 / 11; border-radius: .7em; text-align: left; flex: none; }
+  .pg {
+    width: 14.5em; background: #fff; border: 1px solid var(--line); padding: 1.3em 1.2em;
+    box-shadow: 0 .6em 1.6em -0.6em rgba(22,40,28,.35);
+  }
+  .pg.left { transform: rotate(-7deg) translateY(.6em); margin-right: -3.2em; padding-right: 4em; }
+  .pg.right { transform: rotate(7deg) translateY(.6em); margin-left: -3.2em; padding-left: 4em; }
+  .pg .pe { font-size: .5em; font-weight: 700; letter-spacing: .14em; color: var(--green); }
+  .pg .pt { font-size: 1.15em; font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; margin: .25em 0 .7em; }
+  .pg .r { display: flex; align-items: center; gap: .5em; padding: .42em 0; border-top: 1px solid var(--line); }
+  .pg .r i { width: .85em; height: .85em; border-radius: 50%; flex: none; }
+  .pg .r b { font-size: .62em; width: 4.6em; flex: none; white-space: nowrap; }
+  .pg.right .r u { display: none; }
+  .pg.right .pt { font-size: 1em; }
+  .pg .r u { display: block; height: .4em; border-radius: .2em; background: #DDDBD0; flex: 1; }
+  .pg .r em { font-style: normal; font-size: .42em; font-weight: 700; letter-spacing: .08em; padding: .25em .7em; border-radius: 99px; flex: none; }
+  .cover {
+    width: 17.5em; position: relative; z-index: 1; background: var(--cover); color: #F7F5EE;
+    padding: 1.6em 1.7em; display: flex; flex-direction: column;
+    box-shadow: 0 1.2em 2.6em -0.8em rgba(22,40,28,.55);
+  }
+  .cover .c-brand { font-weight: 800; color: var(--cover-accent); font-size: 1.1em; }
+  .cover .c-eyebrow { margin-top: auto; font-size: .5em; font-weight: 700; letter-spacing: .16em; color: var(--cover-accent); }
+  .cover .c-title { font-size: 2.5em; font-weight: 800; line-height: 1; letter-spacing: -0.04em; margin: .2em 0 .25em; }
+  .cover .c-sub { font-size: .68em; line-height: 1.4; color: #D9DDD6; }
+  .dots { display: flex; gap: .4em; margin: .9em 0 .8em; }
+  .dots i { width: 1.15em; height: 1.15em; border-radius: 50%; display: block; }
+  .cover .c-foot { border-top: 1px solid rgba(255,255,255,.18); padding-top: .8em; font-size: .46em; color: #AEB7AF; }
+
+  /* Form card */
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 26px 22px; max-width: 520px; margin-inline: auto; border: 1.5px solid var(--green);
+    box-shadow: 0 1px 2px rgba(22,40,28,.04), 0 16px 36px -22px rgba(22,40,28,.35);
+  }
+  label.field, .q-title { display: block; font-weight: 800; font-size: 23px; letter-spacing: -0.02em; margin: 0 0 14px; }
+  input[type=email] {
+    width: 100%; font: inherit; font-size: 17px; color: var(--ink);
+    padding: 16px; border: 1.5px solid #C9C7BB; border-radius: 10px; background: var(--canvas); text-align: center;
+  }
+  input[type=email]:focus-visible, .btn:focus-visible, .opt:focus-visible, .link:focus-visible, a:focus-visible {
+    outline: 3px solid rgba(31,122,71,.35); outline-offset: 2px; border-color: var(--green);
+  }
+  .btn {
+    display: block; width: 100%; margin-top: 16px;
+    font: inherit; font-size: 20px; font-weight: 800; color: var(--ink); text-align: center; text-decoration: none;
+    background: var(--gold); border: 0; border-radius: 999px; padding: 19px 20px; cursor: pointer;
+    box-shadow: 0 8px 18px -8px rgba(160,110,20,.7);
+  }
+  .btn:hover { background: var(--gold-dark); }
+  .quick { font-weight: 600; font-size: 15.5px; margin: 14px 0 0; }
+  .proof { font-size: 15.5px; color: var(--ink-2); margin: 22px 0 0; }
+  .fine { font-size: 13.5px; color: var(--ink-3); margin: 12px 0 0; }
+  .error { color: var(--error); font-size: 14.5px; margin: 8px 0 0; }
+  .suggest { font-size: 14.5px; margin: 8px 0 0; }
+  .link { font: inherit; color: var(--green-dark); background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
+  .hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; } /* honeypot */
+
+  /* Questions */
+  .sent { background: var(--green-tint); border-radius: 10px; padding: 10px 12px; font-size: 14.5px; margin: 0 0 16px; }
+  .progress { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--ink-3); margin-bottom: 12px; }
+  .bar { flex: 1; height: 6px; background: var(--canvas); border-radius: 3px; overflow: hidden; }
+  .bar span { display: block; height: 100%; background: var(--green); border-radius: 3px; transition: width .25s ease; }
+  .q-why { font-size: 14.5px; color: var(--ink-3); margin: -8px 0 14px; }
+  .opts { display: grid; gap: 8px; }
+  .opt {
+    font: inherit; font-size: 17.5px; font-weight: 600; text-align: center; color: var(--ink);
+    background: #fff; border: 1.5px solid #C9C7BB; border-radius: 999px; padding: 14px 16px; cursor: pointer;
+  }
+  .opt:hover { border-color: var(--green); background: #F7FBF8; }
+  .opt[aria-pressed=true] { border-color: var(--green); background: var(--green-tint); font-weight: 600; }
+  .q-nav { display: flex; justify-content: space-between; margin-top: 14px; font-size: 14.5px; }
+
+  /* Below the fold */
+  .inside { background: var(--canvas); border-top: 1px solid var(--line); padding: 40px 0 44px; }
+  .inside .eyebrow, .inside h2 { text-align: center; }
+  .inside h2 { max-width: 18em; margin-inline: auto; }
+  .grid { display: grid; gap: 14px; margin-top: 20px; }
+  @media (min-width: 720px) { .grid { grid-template-columns: repeat(3, 1fr); } }
+  .tile { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; }
+  .tile p { margin: 0; font-size: 15.5px; color: var(--ink-2); }
+  .tile .num { font-size: 13px; font-weight: 700; color: var(--green); letter-spacing: .08em; }
+  .checked { display: grid; gap: 10px; margin: 24px 0 0; padding: 0; list-style: none; font-size: 15.5px; color: var(--ink-2); }
+  @media (min-width: 720px) { .checked { grid-template-columns: repeat(3, 1fr); gap: 14px; } }
+  .checked li { padding-left: 26px; position: relative; }
+  .checked li::before { content: ""; position: absolute; left: 0; top: .45em; width: 14px; height: 8px; border-left: 2.5px solid var(--green); border-bottom: 2.5px solid var(--green); transform: rotate(-45deg) translateY(-3px); }
+  .note { background: var(--gold-tint); border-radius: var(--radius); padding: 14px 16px; font-size: 15px; margin-top: 24px; }
+
+  /* The page about Ryva */
+  .ryva-top { padding-block: 28px 36px; text-align: center; }
+  .ryva-top h1 { max-width: 15em; margin-inline: auto; }
+  .ryva-top .sub, .ryva-top .sent, .ryva-top .small { margin-inline: auto; }
+  .ryva-top .tile { text-align: left; }
+  .ryva-cta { background: var(--green-tint); border-radius: var(--radius); padding: 24px 22px; max-width: 520px; margin: 28px auto 0; }
+  .ryva-cta h3 { font-size: 23px; font-weight: 800; letter-spacing: -0.02em; }
+  .ryva-cta .btn { margin-top: 10px; }
+  .small { font-size: 13.5px; color: var(--ink-3); }
+
+  footer.site { padding: 26px 0 40px; font-size: 13px; color: var(--ink-3); }
+  footer.site p { margin: 0 0 8px; max-width: 60em; }
+  footer.site a { color: var(--ink-3); }
+
+  @media (prefers-reduced-motion: reduce) { .bar span { transition: none; } }
+</style>
+</head>
+<body>
+
+<div class="preview" id="previewBar" hidden>Preview: this page isn't connected yet. Nothing you enter is sent or saved, and no email goes out.</div>
+
+<div class="announce"><b>NEW</b>Red 3 leaves US food on January 15, 2027. The guide covers what changes.</div>
+
+<header class="site">
+  <div class="wrap"><a class="wordmark" href="https://ryva.health" aria-label="Ryva home">Ryva</a></div>
+</header>
+
+<!-- ───────────── View 1: the lead page ───────────── -->
+<main id="viewLead">
+  <div class="wrap hero">
+    <h1>Get the free guide to food dyes, explained plainly.</h1>
+    <p class="sub">What they are, what the research actually shows, and what's changing in 2027.</p>
+
+    <div class="fan" aria-hidden="true">
+      <div class="pg left">
+        <div class="pe">THE BASICS</div><div class="pt">Meet the dyes</div>
+        <div class="r"><i style="background:#D9302C"></i><b>Red 40</b><u></u></div>
+        <div class="r"><i style="background:#F7D51D"></i><b>Yellow 5</b><u></u></div>
+        <div class="r"><i style="background:#F59A23"></i><b>Yellow 6</b><u></u></div>
+        <div class="r"><i style="background:#2F80E4"></i><b>Blue 1</b><u></u></div>
+        <div class="r"><i style="background:#2A3F8F"></i><b>Blue 2</b><u></u></div>
+        <div class="r"><i style="background:#1FA37A"></i><b>Green 3</b><u></u></div>
+        <div class="r"><i style="background:#E8457F"></i><b>Red 3</b><u></u></div>
+      </div>
+      <div class="cover">
+        <div class="c-brand">Ryva</div>
+        <div class="c-eyebrow">A FREE GUIDE FOR LABEL READERS</div>
+        <div class="c-title">Food Dyes, Plainly</div>
+        <div class="c-sub">What the nine US food dyes are, what the evidence actually shows, how to spot them on a label, and what's changing in 2027.</div>
+        <div class="dots">
+          <i style="background:#D9302C"></i><i style="background:#F7D51D"></i><i style="background:#F59A23"></i><i style="background:#2F80E4"></i><i style="background:#2A3F8F"></i><i style="background:#1FA37A"></i><i style="background:#E8457F"></i>
+        </div>
+        <div class="c-foot">Facts checked against FDA, the Federal Register and published studies · Edition 1 · December 2026</div>
+      </div>
+      <div class="pg right">
+        <div class="pe">THE RULES</div><div class="pt">What's changing, and when</div>
+        <div class="r"><b>Jan 2025</b><em style="background:#E3EFE6;color:#17603A">FINAL</em><u></u></div>
+        <div class="r"><b>Apr 2025</b><em style="background:#F5EBD3;color:#7A5A12">VOLUNTARY</em><u></u></div>
+        <div class="r"><b>Jul 2026</b><em style="background:#EEEDE6;color:#45534A">PROPOSED</em><u></u></div>
+        <div class="r"><b>Sep 2026</b><em style="background:#E3EFE6;color:#17603A">IN EFFECT</em><u></u></div>
+        <div class="r"><b>Jan 2027</b><em style="background:#E3EFE6;color:#17603A">SCHEDULED</em><u></u></div>
+        <div class="r"><b>End 2027</b><em style="background:#F5EBD3;color:#7A5A12">VOLUNTARY</em><u></u></div>
+        <div class="r"><b>Jan 2028</b><em style="background:#E3EFE6;color:#17603A">SCHEDULED</em><u></u></div>
+      </div>
+    </div>
+
+    <div class="card" id="formCard">
+      <!-- Step 1: email. The lead is captured here, so nobody loses the guide by skipping the questions. -->
+      <form id="emailForm" novalidate>
+        <label class="field" for="email">Where should we send it?</label>
+        <input id="email" name="email" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" required aria-describedby="emailMsg emailFine">
+        <div class="hp" aria-hidden="true"><label>Leave this empty <input type="text" id="website" name="website" tabindex="-1" autocomplete="off"></label></div>
+        <div id="turnstile"></div>
+        <div id="emailMsg" aria-live="polite"></div>
+        <button class="btn" type="submit">Send me the free guide</button>
+        <p class="quick">Free. Takes about 30 seconds.</p>
+        <p class="fine" id="emailFine">We'll email you the guide, and now and then a label-reading tip from Ryva. Unsubscribe anytime. <a href="https://ryva.health/privacy">Privacy Policy</a>.</p>
+      </form>
+
+      <!-- Steps 2-5: four optional one-tap questions. -->
+      <div id="questions" hidden>
+        <p class="sent" id="sentLine"></p>
+        <div class="progress"><span id="qCount"></span><div class="bar"><span id="qBar"></span></div></div>
+        <div id="qBody" aria-live="polite"></div>
+        <div class="q-nav">
+          <button class="link" type="button" id="qBack">Back</button>
+          <button class="link" type="button" id="qSkip">Skip this one</button>
+        </div>
+      </div>
+    </div>
+
+    <p class="proof">14 pages · 25 sources you can check · Laws as of December 2, 2026</p>
+  </div>
+
+  <section class="inside" aria-labelledby="insideTitle">
+    <div class="wrap">
+      <p class="eyebrow">What's inside</p>
+      <h2 id="insideTitle">The evidence sits between "they're poison" and "they're fine."</h2>
+      <div class="grid">
+        <div class="tile"><div class="num">PAGES 4–6</div><h3>What the research shows</h3><p>The three key papers on dyes and children's behavior: who was studied, what they found, and the limits of each.</p></div>
+        <div class="tile"><div class="num">PAGES 7–8</div><h3>How to read the label</h3><p>Which names mean a certified dye, why "artificial color" usually doesn't, and the places dyes show up that people don't expect.</p></div>
+        <div class="tile"><div class="num">PAGE 10</div><h3>What's changing, and when</h3><p>Red 3 leaves food on January 15, 2027. For six other dyes, FDA has asked companies to stop. Plus where the state laws stand.</p></div>
+        <div class="tile"><div class="num">PAGE 3</div><h3>Meet the dyes</h3><p>Each dye on one line: its label name, where FDA says it's used, and where it stands today.</p></div>
+        <div class="tile"><div class="num">PAGE 11</div><h3>Common claims, checked</h3><p>"Banned in Europe." "Dyes cause ADHD." Seven things you'll hear, and what the record shows.</p></div>
+        <div class="tile"><div class="num">PAGE 12</div><h3>If you want to cut back</h3><p>A short plan and a shopping checklist. You don't have to; it's your call.</p></div>
+      </div>
+      <ul class="checked">
+        <li>25 sources listed, so you can check anything we say</li>
+        <li>Laws and rules as they stood on December 2, 2026</li>
+        <li>Free. No card, no app needed to read it</li>
+      </ul>
+      <p class="note"><strong>This isn't medical advice.</strong> It's general information for shoppers. For questions about your child's behavior, allergies or medicines, talk to your doctor or pharmacist.</p>
+    </div>
+  </section>
+</main>
+
+<!-- ───────────── View 2: the page about Ryva (shown after the questions) ───────────── -->
+<main id="viewRyva" hidden>
+  <div class="wrap ryva-top">
+    <p class="sent" id="doneLine" style="max-width:520px"></p>
+    <h1 id="ryvaTitle" tabindex="-1">The guide shows you what to look for. Ryva looks for it when you scan.</h1>
+    <p class="sub">Ryva is an iPhone app that scores the food and cosmetics you buy for your own goals.</p>
+
+    <div class="grid">
+      <div class="tile"><h3>A score that's yours</h3><p>Two people can scan the same product and get different scores, because the score follows what each of them cares about.</p></div>
+      <div class="tile"><h3>Your avoid list</h3><p>If avoiding dyes is one of your goals, add <strong>Artificial Colors</strong> to your avoid list. When you scan a product whose ingredients include a listed dye, Ryva marks it and counts that in your score.</p></div>
+      <div class="tile"><h3>Scan the barcode or the label</h3><p>Point your phone at a barcode, or take a photo of the ingredient list. Food and cosmetics both.</p></div>
+    </div>
+
+    <div class="ryva-cta">
+      <h3>Try Ryva free for 7 days</h3>
+      <a class="btn" id="appStoreLink" href="https://apps.apple.com/app/id6761320113">Get Ryva on the App Store</a>
+      <p class="small" style="margin:10px 0 0">iPhone only. Ryva is a subscription. The App Store shows the price and handles the trial and renewal.</p>
+    </div>
+
+    <p class="small" style="max-width:40em;margin-top:20px">A Ryva score reflects your goals and the product data available. It isn't a safety certification, and product data can be incomplete, so the package label always has the final word.</p>
+  </div>
+</main>
+
+<footer class="site">
+  <div class="wrap">
+    <p>© 2026 Ryva. General information, not medical, legal or nutrition advice. It doesn't replace advice from your doctor or pharmacist. Ryva isn't affiliated with FDA or any agency named in the guide.</p>
+    <p><a href="https://ryva.health/privacy">Privacy Policy</a> · <a href="https://ryva.health/terms">Terms of Service</a> · <a href="mailto:support@ryva.health">support@ryva.health</a></p>
+  </div>
+</footer>
+
+<script>
+(function () {
+  "use strict";
+
+  // ── Configuration: the only things to change when the backend is hooked up ──────────────────────
+  var CONFIG = {
+    // The Ryva API (Cloudflare Worker, cloudflare/guide-leads.js). It only answers pages served from
+    // ryva.health, so the page has to live there.
+    apiBase: "https://api.ryva.health",
+    // Cloudflare Turnstile site key (public; the same widget the partner form uses). While this is empty
+    // the page runs in preview mode: nothing is sent, and the page says so instead of claiming an email
+    // went out. Add ?preview to the URL to force preview mode.
+    turnstileSiteKey: "0x4AAAAAACyx_PXcXB2w_c1E",
+    magnet: "food-dyes-plainly",
+    appStoreUrl: "https://apps.apple.com/app/id6761320113",
+    // Apple campaign link (docs/marketing/07-measurement.md section 2). Both are needed for App Store
+    // Connect to report this page's views and downloads; `pt` is the provider token from App Store Connect.
+    providerToken: "",
+    campaignToken: "lead-food-dyes"
+  };
+
+  // The four questions. Every answer is a fixed category: no free text, and nothing about a health
+  // condition, so no answer is health data (CLAUDE.md, data minimization). All four can be skipped.
+  var QUESTIONS = [
+    { id: "reason", title: "What brings you here?", why: "So we can send you information that fits you.",
+      options: [["kids", "I'm shopping for my kids"], ["cut_back", "I want to cut back on additives"],
+                ["news", "I keep seeing dyes in the news"], ["labels", "I want to read labels better"],
+                ["curious", "Just curious"]] },
+    { id: "age_range", title: "What's your age range?", why: "Optional. It helps us send information that's more specific to you.",
+      options: [["18_24", "18–24"], ["25_34", "25–34"], ["35_44", "35–44"], ["45_54", "45–54"],
+                ["55_64", "55–64"], ["65_plus", "65 or older"], ["no_answer", "Prefer not to say"]] },
+    { id: "gender", title: "What's your gender?", why: "Optional. It helps us send information that's more specific to you.",
+      options: [["woman", "Woman"], ["man", "Man"], ["no_answer", "Prefer not to say"]] },
+    { id: "checks_food", title: "How do you check your food today?", why: "Last one.",
+      options: [["app", "I scan it with an app"], ["labels", "I read the labels myself"],
+                ["sometimes", "Only now and then"], ["no", "I don't really check"]] }
+  ];
+
+  var COMMON_TYPOS = { "gmial.com": "gmail.com", "gmai.com": "gmail.com", "gmail.con": "gmail.com", "gmail.co": "gmail.com",
+    "gnail.com": "gmail.com", "gmal.com": "gmail.com", "gmail.cm": "gmail.com", "yaho.com": "yahoo.com", "yahoo.con": "yahoo.com",
+    "yhaoo.com": "yahoo.com", "hotmial.com": "hotmail.com", "hotmail.con": "hotmail.com", "outlok.com": "outlook.com",
+    "outlook.con": "outlook.com", "iclod.com": "icloud.com", "icloud.con": "icloud.com", "icould.com": "icloud.com" };
+
+  var preview = !CONFIG.turnstileSiteKey || /[?&]preview\b/.test(location.search);
+  var state = { email: "", answers: {}, step: 0, token: "" };
+  // A random id for this page view only: kept in memory, never stored, never tied to the email.
+  var sid = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : "";
+  var $ = function (id) { return document.getElementById(id); };
+
+  // Analytics. Events go to our own Worker, which forwards a fixed list of event names to PostHog. The
+  // browser never talks to PostHog, so PostHog never sees the visitor's IP. RULE: an event name and a step
+  // number only. Never the email, never an answer (CLAUDE.md).
+  function track(name, step) {
+    if (preview || !sid) return;
+    try {
+      fetch(CONFIG.apiBase + "/api/leads/event", {
+        method: "POST", keepalive: true, headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ event: name, sid: sid, magnet: CONFIG.magnet, step: step })
+      }).catch(function () {});
+    } catch (e) { /* analytics must never break the page */ }
+  }
+
+  // Turnstile (bot check). Loaded only when configured; it shows a challenge only if it needs to.
+  var turnstileWidget = null;
+  if (!preview) {
+    window.onLeadTurnstileReady = function () {
+      turnstileWidget = window.turnstile.render("#turnstile", { sitekey: CONFIG.turnstileSiteKey, appearance: "interaction-only" });
+    };
+    var ts = document.createElement("script");
+    ts.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=onLeadTurnstileReady";
+    ts.async = true;
+    document.head.appendChild(ts);
+  }
+
+  // Stage "email" creates the lead and sends the guide; the reply carries a token that stage "answers"
+  // has to present, so nobody else can write answers onto this lead. In preview mode nothing leaves the page.
+  function send(stage) {
+    if (preview) return Promise.resolve({ ok: true, status: 200, json: function () { return Promise.resolve({}); } });
+    var headers = { "Content-Type": "application/json" };
+    var body = { stage: stage, magnet: CONFIG.magnet, sid: sid };
+    if (stage === "email") {
+      headers["X-Turnstile-Token"] = (window.turnstile && turnstileWidget !== null && window.turnstile.getResponse(turnstileWidget)) || "";
+      body.email = state.email;
+      body.page = location.pathname;
+    } else {
+      body.token = state.token;
+      body.answers = state.answers;
+    }
+    return fetch(CONFIG.apiBase + "/api/leads", { method: "POST", headers: headers, body: JSON.stringify(body) });
+  }
+
+  // ── Step 1: email ────────────────────────────────────────────────────────────────────────────
+  function showMsg(html, cls) { $("emailMsg").innerHTML = html ? '<p class="' + cls + '">' + html + "</p>" : ""; }
+
+  $("emailForm").addEventListener("submit", function (e) {
+    e.preventDefault();
+    if ($("website").value) return;                       // honeypot filled: a bot
+    var email = $("email").value.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/.test(email)) {
+      showMsg("That doesn't look like an email address. Please check it.", "error");
+      $("email").focus();
+      return;
+    }
+    var domain = email.split("@")[1];
+    if (COMMON_TYPOS[domain] && $("email").dataset.confirmed !== email) {
+      var fixed = email.split("@")[0] + "@" + COMMON_TYPOS[domain];
+      $("email").dataset.confirmed = email;                // a second submit keeps what they typed
+      showMsg('Did you mean <button type="button" class="link" id="useFix"></button>? If not, press the button again.', "suggest");
+      $("useFix").textContent = fixed;
+      $("useFix").addEventListener("click", function () { $("email").value = fixed; showMsg("", ""); $("email").focus(); });
+      return;
+    }
+    state.email = email;
+    var btn = e.target.querySelector("button[type=submit]");
+    btn.disabled = true;
+    send("email").then(function (r) {
+      if (!r.ok) { var failed = new Error("lead request failed"); failed.status = r.status; throw failed; }
+      return r.json();
+    }).then(function (data) {
+      state.token = (data && data.token) || "";
+      $("emailForm").hidden = true;
+      $("questions").hidden = false;
+      $("sentLine").textContent = preview
+        ? "Preview: no email was sent. On the live page this line confirms the guide is on its way."
+        : "Your guide is on its way to " + state.email + ".";
+      renderQuestion();
+      $("formCard").scrollIntoView({ block: "start", behavior: "smooth" });
+    }).catch(function (err) {
+      btn.disabled = false;
+      // A used or expired bot-check token can't be sent twice: get a fresh one for the next try.
+      if (window.turnstile && turnstileWidget !== null) window.turnstile.reset(turnstileWidget);
+      showMsg(err && err.status === 429 ? "Too many tries from this connection. Please wait a little and try again."
+        : err && err.status === 403 ? "We couldn't confirm you're not a robot. Please try again."
+        : "Something went wrong on our side. Please try again, or email support@ryva.health.", "error");
+    });
+  });
+
+  // ── Steps 2-5: one question per screen, one tap each ─────────────────────────────────────────
+  function renderQuestion() {
+    var q = QUESTIONS[state.step];
+    $("qCount").textContent = "Question " + (state.step + 1) + " of " + QUESTIONS.length;
+    $("qBar").style.width = (state.step / QUESTIONS.length * 100) + "%";
+    $("qBack").style.visibility = state.step === 0 ? "hidden" : "visible";
+
+    var body = $("qBody");
+    body.innerHTML = "";
+    var title = document.createElement("p"); title.className = "q-title"; title.id = "qTitle"; title.textContent = q.title;
+    var why = document.createElement("p"); why.className = "q-why"; why.textContent = q.why;
+    var opts = document.createElement("div"); opts.className = "opts"; opts.setAttribute("role", "group"); opts.setAttribute("aria-labelledby", "qTitle");
+    q.options.forEach(function (o) {
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "opt"; b.textContent = o[1];
+      b.setAttribute("aria-pressed", String(state.answers[q.id] === o[0]));
+      b.addEventListener("click", function () { state.answers[q.id] = o[0]; next(); });
+      opts.appendChild(b);
+    });
+    body.appendChild(title); body.appendChild(why); body.appendChild(opts);
+    track("lead_question_viewed", state.step + 1);
+  }
+
+  function next() {
+    if (state.step < QUESTIONS.length - 1) { state.step += 1; renderQuestion(); return; }
+    // Answers are a bonus: if this request fails the lead still has their guide, so move on regardless.
+    (Object.keys(state.answers).length && (preview || state.token) ? send("answers") : Promise.resolve()).catch(function () {}).then(showRyva);
+  }
+  $("qSkip").addEventListener("click", function () { delete state.answers[QUESTIONS[state.step].id]; next(); });
+  $("qBack").addEventListener("click", function () { if (state.step > 0) { state.step -= 1; renderQuestion(); } });
+
+  // ── The page about Ryva ──────────────────────────────────────────────────────────────────────
+  function showRyva() {
+    $("viewLead").hidden = true;
+    $("viewRyva").hidden = false;
+    $("doneLine").textContent = preview
+      ? "Preview: no email was sent. On the live page this line says the guide is on its way."
+      : "Your guide is on its way to " + state.email + ". It can take a few minutes; check spam if you don't see it.";
+    window.scrollTo(0, 0);
+    $("ryvaTitle").focus({ preventScroll: true });
+    track("lead_ryva_page_viewed");
+  }
+
+  var url = CONFIG.appStoreUrl;
+  if (CONFIG.providerToken) url += "?pt=" + encodeURIComponent(CONFIG.providerToken) + "&ct=" + encodeURIComponent(CONFIG.campaignToken) + "&mt=8";
+  $("appStoreLink").href = url;
+  $("appStoreLink").addEventListener("click", function () { track("lead_app_store_clicked"); });
+
+  if (preview) $("previewBar").hidden = false;
+  track("lead_page_viewed");
+  // ?view=ryva opens the second page directly, for review.
+  if (/[?&]view=ryva\b/.test(location.search)) showRyva();
+})();
+</script>
+</body>
+</html>
