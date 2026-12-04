@@ -9,8 +9,9 @@
 <!--
   Food Dyes, Plainly: lead page.
 
-  One self-contained file (no external requests), so it can be dropped into the website as it is.
-  Flow: email -> four optional one-tap questions -> a page about Ryva.
+  One self-contained file, so it can be dropped into the website as it is. The only files it loads are the
+  two app screenshots on the thank-you page, from the website's own /screenshots folder.
+  Flow: name -> email -> four optional one-tap questions -> "check your email" + a section about Ryva.
 
   Backend: POST https://api.ryva.health/api/leads (cloudflare/guide-leads.js), which stores the lead in
   Supabase, emails the guide through Resend and forwards page events to PostHog. The page goes live when
@@ -21,7 +22,7 @@
   - docs/marketing/01-content-rules.md: no health claim beyond the evidence, no medical advice,
     claims about Ryva match the current App Store build, the offer is stated only as plan §8 states it.
   - CLAUDE.md "Security & Privacy": the questions are categories, never free text, and none asks about
-    a health condition. Email and answers must never go to PostHog as properties (see track()).
+    a health condition. Name, email and answers must never go to PostHog as properties (see track()).
   Every statement about dyes on this page is taken from the guide itself (Edition 1, December 2026).
 -->
 <style>
@@ -130,16 +131,20 @@
     box-shadow: 0 1px 2px rgba(22,40,28,.04), 0 16px 36px -22px rgba(22,40,28,.35);
   }
   label.field, .q-title { display: block; font-weight: 800; font-size: 23px; letter-spacing: -0.02em; margin: 0 0 14px; }
-  input[type=email] {
+  label.field, .q-title.big { font-size: clamp(25px, 6.4vw, 30px); line-height: 1.15; margin-bottom: 18px; text-wrap: balance; }
+  .fields { display: grid; gap: 12px; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  input[type=email], input[type=text] {
     width: 100%; font: inherit; font-size: 17px; color: var(--ink);
     padding: 16px; border: 1.5px solid #C9C7BB; border-radius: 10px; background: var(--canvas); text-align: center;
   }
-  input[type=email]:focus-visible, .btn:focus-visible, .opt:focus-visible, .link:focus-visible, a:focus-visible {
+  input[type=email]:focus-visible, input[type=text]:focus-visible, .btn:focus-visible, .opt:focus-visible, .link:focus-visible, a:focus-visible {
     outline: 3px solid rgba(31,122,71,.35); outline-offset: 2px; border-color: var(--green);
   }
   .btn {
     display: block; width: 100%; margin-top: 16px;
     font: inherit; font-size: 20px; font-weight: 800; color: var(--ink); text-align: center; text-decoration: none;
+    text-transform: uppercase; letter-spacing: .01em;
     background: var(--gold); border: 0; border-radius: 999px; padding: 19px 20px; cursor: pointer;
     box-shadow: 0 8px 18px -8px rgba(160,110,20,.7);
   }
@@ -182,12 +187,30 @@
   .checked li::before { content: ""; position: absolute; left: 0; top: .45em; width: 14px; height: 8px; border-left: 2.5px solid var(--green); border-bottom: 2.5px solid var(--green); transform: rotate(-45deg) translateY(-3px); }
   .note { background: var(--gold-tint); border-radius: var(--radius); padding: 14px 16px; font-size: 15px; margin-top: 24px; }
 
-  /* The page about Ryva */
-  .ryva-top { padding-block: 28px 36px; text-align: center; }
-  .ryva-top h1 { max-width: 15em; margin-inline: auto; }
-  .ryva-top .sub, .ryva-top .sent, .ryva-top .small { margin-inline: auto; }
-  .ryva-top .tile { text-align: left; }
-  .ryva-cta { background: var(--green-tint); border-radius: var(--radius); padding: 24px 22px; max-width: 520px; margin: 28px auto 0; }
+  /* The thank-you page: "check your email", then the section about Ryva */
+  .done { text-align: center; padding-block: 22px 34px; }
+  .done h1 { max-width: 13em; margin-inline: auto; }
+  .done h1:focus { outline: none; } /* focused by script so screen readers announce the new page */
+  .done .congrats { font-size: clamp(22px, 5.8vw, 32px); font-weight: 800; line-height: 1.15; letter-spacing: -0.025em; margin: 0; text-wrap: balance; }
+  .done .fan { margin-top: 6px; padding-bottom: 2.4em; }
+  .done .meantime { font-size: clamp(20px, 5.2vw, 27px); line-height: 1.25; color: var(--ink-2); max-width: 20em; margin: 0 auto; text-wrap: balance; }
+  .done .small { margin: 0 auto 18px; max-width: 34em; }
+  .ryva { background: var(--canvas); border-top: 1px solid var(--line); padding: 40px 0 46px; text-align: center; }
+  .ryva h2 { max-width: 17em; margin-inline: auto; }
+  .ryva .sub { margin-inline: auto; }
+  .feature { display: grid; gap: 20px; align-items: center; margin-top: 38px; }
+  .feature h3 { font-size: clamp(23px, 5.4vw, 30px); font-weight: 800; line-height: 1.15; letter-spacing: -0.025em; margin: 0 0 8px; }
+  .feature p { font-size: 17px; color: var(--ink-2); margin: 0 auto; max-width: 25em; }
+  .feature .step { font-size: 13px; font-weight: 700; letter-spacing: .1em; color: var(--green); margin: 0 0 6px; }
+  .shot { display: block; width: min(64vw, 250px); height: auto; margin-inline: auto; background: #111; border: 6px solid #111; border-radius: 30px; box-shadow: 0 22px 40px -22px rgba(22,40,28,.6); }
+  .feature .dots { justify-content: center; font-size: 22px; margin: 0 0 14px; }
+  .feature.plain { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 26px 20px; max-width: 520px; margin-inline: auto; }
+  @media (min-width: 720px) {
+    .feature.pic { grid-template-columns: 1fr 1fr; gap: 48px; text-align: left; max-width: 760px; margin-inline: auto; }
+    .feature.pic p { margin-inline: 0; }
+    .feature.flip .shot { order: 2; }
+  }
+  .ryva-cta { background: var(--green-tint); border-radius: var(--radius); padding: 24px 22px; max-width: 520px; margin: 38px auto 0; }
   .ryva-cta h3 { font-size: 23px; font-weight: 800; letter-spacing: -0.02em; }
   .ryva-cta .btn { margin-top: 10px; }
   .small { font-size: 13.5px; color: var(--ink-3); }
@@ -249,19 +272,33 @@
     </div>
 
     <div class="card" id="formCard">
-      <!-- Step 1: email. The lead is captured here, so nobody loses the guide by skipping the questions. -->
-      <form id="emailForm" novalidate>
-        <label class="field" for="email">Where should we send it?</label>
-        <input id="email" name="email" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" required aria-describedby="emailMsg emailFine">
-        <div class="hp" aria-hidden="true"><label>Leave this empty <input type="text" id="website" name="website" tabindex="-1" autocomplete="off"></label></div>
-        <div id="turnstile"></div>
-        <div id="emailMsg" aria-live="polite"></div>
-        <button class="btn" type="submit">Send me the free guide</button>
+      <!-- Step 1: name. Nothing is sent yet; the name travels with the email in step 2. -->
+      <form id="nameForm" novalidate>
+        <p class="q-title big" id="nameTitle">What's your name?</p>
+        <div class="fields" role="group" aria-labelledby="nameTitle">
+          <label class="sr" for="firstName">First name</label>
+          <input id="firstName" name="given-name" type="text" autocomplete="given-name" autocapitalize="words" maxlength="40" placeholder="First name" required aria-describedby="nameMsg">
+          <label class="sr" for="lastName">Last name</label>
+          <input id="lastName" name="family-name" type="text" autocomplete="family-name" autocapitalize="words" maxlength="40" placeholder="Last name">
+        </div>
+        <div id="nameMsg" aria-live="polite"></div>
+        <button class="btn" type="submit">Let's start</button>
         <p class="quick">Free. Takes about 30 seconds.</p>
-        <p class="fine" id="emailFine">We'll email you the guide, and now and then a label-reading tip from Ryva. Unsubscribe anytime. <a href="https://ryva.health/privacy">Privacy Policy</a>.</p>
       </form>
 
-      <!-- Steps 2-5: four optional one-tap questions. -->
+      <!-- Step 2: email. The lead is captured here, so nobody loses the guide by skipping the questions.
+           What they are agreeing to is stated in the footer (CONSENT_VERSION in guide-leads.js). -->
+      <form id="emailForm" novalidate hidden>
+        <label class="field" for="email">Where should I email it to?</label>
+        <input id="email" name="email" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" required aria-describedby="emailMsg">
+        <div class="hp" aria-hidden="true"><label>Leave this empty <input type="text" id="website" name="website" tabindex="-1" autocomplete="off"></label></div>
+        <div id="turnstileBox"></div>
+        <div id="emailMsg" aria-live="polite"></div>
+        <button class="btn" type="submit">Send my guide</button>
+        <p class="quick">Free. Takes about 30 seconds.</p>
+      </form>
+
+      <!-- Steps 3-6: four optional one-tap questions. -->
       <div id="questions" hidden>
         <p class="sent" id="sentLine"></p>
         <div class="progress"><span id="qCount"></span><div class="bar"><span id="qBar"></span></div></div>
@@ -298,31 +335,64 @@
   </section>
 </main>
 
-<!-- ───────────── View 2: the page about Ryva (shown after the questions) ───────────── -->
+<!-- ───────────── View 2: "check your email", then the section about Ryva (shown after the questions) ───────────── -->
 <main id="viewRyva" hidden>
-  <div class="wrap ryva-top">
-    <p class="sent" id="doneLine" style="max-width:520px"></p>
-    <h1 id="ryvaTitle" tabindex="-1">The guide shows you what to look for. Ryva looks for it when you scan.</h1>
-    <p class="sub">Ryva is an iPhone app that scores the food and cosmetics you buy for your own goals.</p>
-
-    <div class="grid">
-      <div class="tile"><h3>A score that's yours</h3><p>Two people can scan the same product and get different scores, because the score follows what each of them cares about.</p></div>
-      <div class="tile"><h3>Your avoid list</h3><p>If avoiding dyes is one of your goals, add <strong>Artificial Colors</strong> to your avoid list. When you scan a product whose ingredients include a listed dye, Ryva marks it and counts that in your score.</p></div>
-      <div class="tile"><h3>Scan the barcode or the label</h3><p>Point your phone at a barcode, or take a photo of the ingredient list. Food and cosmetics both.</p></div>
-    </div>
-
-    <div class="ryva-cta">
-      <h3>Try Ryva free for 7 days</h3>
-      <a class="btn" id="appStoreLink" href="https://apps.apple.com/app/id6761320113">Get Ryva on the App Store</a>
-      <p class="small" style="margin:10px 0 0">iPhone only. Ryva is a subscription. The App Store shows the price and handles the trial and renewal.</p>
-    </div>
-
-    <p class="small" style="max-width:40em;margin-top:20px">A Ryva score reflects your goals and the product data available. It isn't a safety certification, and product data can be incomplete, so the package label always has the final word.</p>
+  <div class="wrap done">
+    <h1 id="ryvaTitle" tabindex="-1">Check your email for your guide!</h1>
+    <p class="congrats" id="doneLine"></p>
+    <div id="doneFan" aria-hidden="true"></div>
+    <p class="small" id="sentTo"></p>
+    <p class="meantime">In the meantime, meet the app that looks for dyes every time you scan.</p>
   </div>
+
+  <section class="ryva" aria-labelledby="ryvaHead">
+    <div class="wrap">
+      <p class="eyebrow">Meet Ryva</p>
+      <h2 id="ryvaHead">The guide shows you what to look for. Ryva looks for it when you scan.</h2>
+      <p class="sub">Reading every label in the aisle takes time. Ryva is an iPhone app that scores the food and cosmetics you buy for your own goals, in the time it takes to scan a barcode.</p>
+
+      <!-- Real app screens, the same files the ryva.health home page uses (voice-and-style: no mock-ups). -->
+      <div class="feature pic">
+        <img class="shot" src="/screenshots/scan-result.webp" width="800" height="1735" loading="lazy" alt="Ryva's scan result for a carton of milk, with a View Details button" onerror="this.hidden=true">
+        <div>
+          <p class="step">SCAN</p>
+          <h3>Point your phone. That's the whole step.</h3>
+          <p>Scan the barcode, or take a photo of the ingredient list when there isn't one. Food and cosmetics both.</p>
+        </div>
+      </div>
+
+      <div class="feature pic flip">
+        <img class="shot" src="/screenshots/product-score.webp" width="800" height="1735" loading="lazy" alt="A product's page in Ryva showing a score of 75, grade B, and a Why this score button" onerror="this.hidden=true">
+        <div>
+          <p class="step">SCORE</p>
+          <h3>A score that's yours, and the reason for it.</h3>
+          <p>Two people can scan the same product and get different scores, because the score follows what each of them cares about. Tap to see why you got yours.</p>
+        </div>
+      </div>
+
+      <div class="feature plain">
+        <div>
+          <div class="dots" aria-hidden="true"><i style="background:#D9302C"></i><i style="background:#F7D51D"></i><i style="background:#F59A23"></i><i style="background:#2F80E4"></i><i style="background:#2A3F8F"></i><i style="background:#1FA37A"></i><i style="background:#E8457F"></i></div>
+          <p class="step">AVOID</p>
+          <h3>Put dyes on your avoid list once.</h3>
+          <p>If avoiding dyes is one of your goals, add <strong>Artificial Colors</strong> to your avoid list. When you scan a product whose ingredients include a listed dye, Ryva marks it and counts that in your score.</p>
+        </div>
+      </div>
+
+      <div class="ryva-cta">
+        <h3>Try Ryva free for 7 days</h3>
+        <a class="btn" id="appStoreLink" href="https://apps.apple.com/app/id6761320113">Get Ryva on the App Store</a>
+        <p class="small" style="margin:10px 0 0">iPhone only. Ryva is a subscription. The App Store shows the price and handles the trial and renewal.</p>
+      </div>
+
+      <p class="small" style="max-width:40em;margin:20px auto 0">A Ryva score reflects your goals and the product data available. It isn't a safety certification, and product data can be incomplete, so the package label always has the final word.</p>
+    </div>
+  </section>
 </main>
 
 <footer class="site">
   <div class="wrap">
+    <p>By entering your email you agree that Ryva will email you the guide and, now and then, a label-reading tip. Every email has an unsubscribe link. We use your name to address those emails and your answers to choose what to send. See our <a href="https://ryva.health/privacy">Privacy Policy</a>.</p>
     <p>© 2026 Ryva. General information, not medical, legal or nutrition advice. It doesn't replace advice from your doctor or pharmacist. Ryva isn't affiliated with FDA or any agency named in the guide.</p>
     <p><a href="https://ryva.health/privacy">Privacy Policy</a> · <a href="https://ryva.health/terms">Terms of Service</a> · <a href="mailto:support@ryva.health">support@ryva.health</a></p>
   </div>
@@ -372,7 +442,10 @@
     "outlook.con": "outlook.com", "iclod.com": "icloud.com", "icloud.con": "icloud.com", "icould.com": "icloud.com" };
 
   var preview = !CONFIG.turnstileSiteKey || /[?&]preview\b/.test(location.search);
-  var state = { email: "", answers: {}, step: 0, token: "" };
+  var state = { firstName: "", lastName: "", email: "", answers: {}, step: 0, token: "" };
+  // Letters, spaces, hyphens and apostrophes, up to 40 characters: the same rule as cleanName() in
+  // cloudflare/guide-leads.js. No digits, dots or slashes, so a "name" can never carry a link into an email.
+  var NAME_RE = /^[\p{L}\p{M}][\p{L}\p{M}' \u2019-]{0,39}$/u;
   // A random id for this page view only: kept in memory, never stored, never tied to the email.
   var sid = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : "";
   var $ = function (id) { return document.getElementById(id); };
@@ -393,8 +466,12 @@
   // Turnstile (bot check). Loaded only when configured; it shows a challenge only if it needs to.
   var turnstileWidget = null;
   if (!preview) {
+    // Rendered once, and only when the email step is on screen: a widget drawn into a hidden form can
+    // come up unsized. The container must not be called "turnstile": an element's id becomes a global of
+    // the same name, which would stand in for the real window.turnstile when the script is blocked.
     window.onLeadTurnstileReady = function () {
-      turnstileWidget = window.turnstile.render("#turnstile", { sitekey: CONFIG.turnstileSiteKey, appearance: "interaction-only" });
+      if (turnstileWidget !== null || !window.turnstile || $("emailForm").hidden) return;
+      turnstileWidget = window.turnstile.render("#turnstileBox", { sitekey: CONFIG.turnstileSiteKey, appearance: "interaction-only" });
     };
     var ts = document.createElement("script");
     ts.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=onLeadTurnstileReady";
@@ -411,6 +488,8 @@
     if (stage === "email") {
       headers["X-Turnstile-Token"] = (window.turnstile && turnstileWidget !== null && window.turnstile.getResponse(turnstileWidget)) || "";
       body.email = state.email;
+      if (state.firstName) body.first_name = state.firstName;
+      if (state.lastName) body.last_name = state.lastName;
       body.page = location.pathname;
     } else {
       body.token = state.token;
@@ -419,7 +498,30 @@
     return fetch(CONFIG.apiBase + "/api/leads", { method: "POST", headers: headers, body: JSON.stringify(body) });
   }
 
-  // ── Step 1: email ────────────────────────────────────────────────────────────────────────────
+  // ── Step 1: name ─────────────────────────────────────────────────────────────────────────────
+  $("nameForm").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var first = $("firstName").value.trim().replace(/\s+/g, " ");
+    var last = $("lastName").value.trim().replace(/\s+/g, " ");
+    var problem = !first ? ["firstName", "Please enter your first name."]
+      : !NAME_RE.test(first) ? ["firstName", "Please use letters only in your first name."]
+      : last && !NAME_RE.test(last) ? ["lastName", "Please use letters only in your last name."] : null;
+    if (problem) {
+      $("nameMsg").innerHTML = '<p class="error"></p>';
+      $("nameMsg").firstChild.textContent = problem[1];
+      $(problem[0]).focus();
+      return;
+    }
+    state.firstName = first;
+    state.lastName = last;
+    $("nameForm").hidden = true;
+    $("emailForm").hidden = false;
+    if (window.onLeadTurnstileReady) window.onLeadTurnstileReady();
+    $("email").focus({ preventScroll: true });
+    track("lead_name_completed");
+  });
+
+  // ── Step 2: email ────────────────────────────────────────────────────────────────────────────
   function showMsg(html, cls) { $("emailMsg").innerHTML = html ? '<p class="' + cls + '">' + html + "</p>" : ""; }
 
   $("emailForm").addEventListener("submit", function (e) {
@@ -465,7 +567,7 @@
     });
   });
 
-  // ── Steps 2-5: one question per screen, one tap each ─────────────────────────────────────────
+  // ── Steps 3-6: one question per screen, one tap each ─────────────────────────────────────────
   function renderQuestion() {
     var q = QUESTIONS[state.step];
     $("qCount").textContent = "Question " + (state.step + 1) + " of " + QUESTIONS.length;
@@ -496,13 +598,17 @@
   $("qSkip").addEventListener("click", function () { delete state.answers[QUESTIONS[state.step].id]; next(); });
   $("qBack").addEventListener("click", function () { if (state.step > 0) { state.step -= 1; renderQuestion(); } });
 
-  // ── The page about Ryva ──────────────────────────────────────────────────────────────────────
+  // ── The thank-you page ───────────────────────────────────────────────────────────────────────
   function showRyva() {
     $("viewLead").hidden = true;
     $("viewRyva").hidden = false;
-    $("doneLine").textContent = preview
-      ? "Preview: no email was sent. On the live page this line says the guide is on its way."
-      : "Your guide is on its way to " + state.email + ". It can take a few minutes; check spam if you don't see it.";
+    // textContent, never innerHTML: the name and the email are whatever the visitor typed.
+    $("doneLine").textContent = "Congratulations" + (state.firstName ? ", " + state.firstName : "") + ": Food Dyes, Plainly is yours.";
+    $("sentTo").textContent = preview
+      ? "Preview: no email was sent. On the live page this line says where the guide went."
+      : (state.email ? "Sent to " + state.email + ". " : "") + "It can take a few minutes. Check spam if you don't see it.";
+    // The same fanned guide as the first page, copied so the drawing lives in one place.
+    if (!$("doneFan").firstChild) $("doneFan").appendChild(document.querySelector("#viewLead .fan").cloneNode(true));
     window.scrollTo(0, 0);
     $("ryvaTitle").focus({ preventScroll: true });
     track("lead_ryva_page_viewed");
