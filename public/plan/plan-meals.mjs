@@ -37,11 +37,11 @@ export const leavesOutGluten = (diet) => EXCLUDED[diet].includes("gluten");
 export const ALLERGENS = Object.freeze({
   milk: { label: "Milk", word: "milk", foods: ["greek_yogurt", "cottage_cheese", "milk", "cheddar", "mozzarella", "feta"] },
   egg: { label: "Eggs", word: "egg", foods: ["eggs"] },
-  fish: { label: "Fish", word: "fish", foods: ["salmon", "tuna"] },
-  shellfish: { label: "Shellfish", word: "shellfish", foods: [] },
-  tree_nuts: { label: "Tree nuts", word: "tree nut", foods: ["almonds", "walnuts"] },
-  peanuts: { label: "Peanuts", word: "peanut", foods: ["peanut_butter"] },
-  wheat: { label: "Wheat", word: "wheat", foods: ["bread", "pasta", "wheat_tortilla"] },
+  fish: { label: "Fish", word: "fish", foods: ["salmon", "tuna", "cod", "tilapia"] },
+  shellfish: { label: "Shellfish", word: "shellfish", foods: ["shrimp"] },
+  tree_nuts: { label: "Tree nuts", word: "tree nut", foods: ["almonds", "walnuts", "cashews"] },
+  peanuts: { label: "Peanuts", word: "peanut", foods: ["peanut_butter", "peanuts"] },
+  wheat: { label: "Wheat", word: "wheat", foods: ["bread", "white_bread", "pasta", "white_pasta", "wheat_tortilla", "flour_tortilla"] },
   soy: { label: "Soy", word: "soy", foods: ["tofu", "tempeh", "edamame", "soy_milk"] },
   sesame: { label: "Sesame", word: "sesame", foods: ["hummus"] },
 });
@@ -112,7 +112,7 @@ export const MEALS = Object.freeze([
     ["lentils", 1, "P"], ["quinoa", 0.75, "E"], ["cucumber", 0.5, "F"], ["tomato", 0.5, "F"], ["feta", 1, "O"], ["olive_oil", 2, "E"]),
   m("l-chickpea-wrap", "lunch", 5, "Chickpea and hummus wrap", "Spread the hummus on the tortilla. Fill with the chickpeas, spinach and carrots.",
     ["wheat_tortilla", 1, "E"], ["hummus", 3, "E"], ["chickpeas", 0.75, "P"], ["spinach", 1, "F"], ["carrots", 0.5, "F"]),
-  m("l-salmon-quinoa", "lunch", 20, "Salmon and quinoa salad", "Flake the salmon over the quinoa, spinach and tomato. Drizzle with the oil.",
+  m("l-salmon-quinoa", "lunch", 20, "Salmon and quinoa salad", "Top the quinoa, spinach and tomato with the salmon. Drizzle with the oil.",
     ["salmon", 4, "P"], ["quinoa", 0.75, "E"], ["spinach", 2, "F"], ["tomato", 0.5, "F"], ["olive_oil", 1, "E"]),
   m("l-greek-chicken", "lunch", 20, "Chicken Greek salad with chickpeas", "Toss the romaine, cucumber, tomato and chickpeas with the oil. Top with the chicken[ and feta].",
     ["chicken", 4, "P"], ["romaine", 2, "F"], ["cucumber", 0.5, "F"], ["tomato", 0.5, "F"], ["chickpeas", 0.5, "E"], ["feta", 1, "O"], ["olive_oil", 2, "E"]),
@@ -217,20 +217,46 @@ const toStep = (units, step) => Math.max(step, Math.round(units / step) * step);
  * over; a protein food carries over by its protein, anything else by its calories.
  */
 export const SWAP_GROUPS = Object.freeze([
-  { foods: ["chicken", "turkey", "salmon", "beef", "tuna", "tofu", "tempeh"] },
-  { foods: ["black_beans", "chickpeas", "lentils", "edamame"] },
+  { foods: ["chicken", "turkey", "salmon", "beef", "tuna", "tofu", "tempeh", "chicken_thigh", "steak", "pork", "shrimp", "cod", "tilapia"] },
+  { foods: ["black_beans", "chickpeas", "lentils", "edamame", "pinto_beans", "kidney_beans"] },
   { foods: ["greek_yogurt", "cottage_cheese"] },
   { foods: ["milk", "soy_milk"] },
-  { foods: ["brown_rice", "quinoa"] },
+  { foods: ["brown_rice", "quinoa", "white_rice"] },
+  { foods: ["pasta", "white_pasta"] },
+  { foods: ["bread", "white_bread"] },
+  { foods: ["wheat_tortilla", "flour_tortilla"] },
   { foods: ["potato", "sweet_potato"] },
-  { foods: ["almonds", "walnuts", "pumpkin_seeds"] },
+  { foods: ["almonds", "walnuts", "pumpkin_seeds", "cashews", "peanuts", "sunflower_seeds"] },
   { foods: ["cheddar", "mozzarella", "feta"] },
-  { foods: ["broccoli", "green_beans", "cauliflower", "zucchini"], fixedBy: "grams" },
+  { foods: ["broccoli", "green_beans", "cauliflower", "zucchini", "asparagus", "brussels_sprouts", "peas"], fixedBy: "grams" },
   { foods: ["spinach", "kale"], fixedBy: "grams" },
   { foods: ["cucumber", "tomato", "carrots", "romaine"], fixedBy: "grams" },
-  { foods: ["banana", "apple", "strawberries", "blueberries", "orange"], fixedBy: "kcal" },
+  { foods: ["banana", "apple", "strawberries", "blueberries", "orange", "grapes", "pear", "raspberries", "mango", "pineapple", "peach"], fixedBy: "kcal" },
 ]);
 const GROUP_OF = new Map(SWAP_GROUPS.flatMap((group) => group.foods.map((food) => [food, group])));
+
+/**
+ * Foods no meal is written with, and the foods each can take the place of, in order (ours). They come into a week
+ * only when the person picks one: loving one puts it in place of the first food here that their week has and that
+ * they don't also love (`placeStandIns`), and a meal's food sheet offers one only for these foods. The planner never
+ * picks one on its own, so ruling out whole-wheat bread doesn't bring in white bread. The pairings were chosen so the
+ * meals still read and cook right: shrimp, cod and tilapia go where salmon is, pork and steak where the lean beef is.
+ */
+export const STANDS_FOR = Object.freeze({
+  chicken_thigh: ["chicken"], steak: ["beef", "chicken"], pork: ["beef", "chicken"],
+  shrimp: ["salmon", "chicken"], cod: ["salmon", "chicken"], tilapia: ["salmon", "chicken"],
+  pinto_beans: ["black_beans", "chickpeas"], kidney_beans: ["black_beans", "chickpeas"],
+  white_rice: ["brown_rice"], white_pasta: ["pasta"], white_bread: ["bread"], flour_tortilla: ["wheat_tortilla"],
+  cashews: ["almonds", "walnuts"], peanuts: ["almonds", "walnuts"], sunflower_seeds: ["pumpkin_seeds"],
+  asparagus: ["green_beans", "broccoli"], brussels_sprouts: ["cauliflower", "broccoli"], peas: ["green_beans", "broccoli"],
+  grapes: ["orange", "apple"], pear: ["apple", "orange"], raspberries: ["strawberries", "blueberries"],
+  mango: ["strawberries", "blueberries"], pineapple: ["blueberries", "strawberries"], peach: ["blueberries", "strawberries"],
+});
+for (const [food, list] of Object.entries(STANDS_FOR)) {
+  if (!FOODS[food] || list.some((other) => GROUP_OF.get(other) !== GROUP_OF.get(food) || STANDS_FOR[other])) throw new Error(`bad stand-in ${food}`);
+}
+/** True for a food that only comes into a week as a stand-in the person picked. */
+export const isStandIn = (food) => Object.hasOwn(STANDS_FOR, food);
 
 /**
  * How a swappable food is written inside a meal's name and instructions, so a swap can reword them.
@@ -238,10 +264,10 @@ const GROUP_OF = new Map(SWAP_GROUPS.flatMap((group) => group.foods.map((food) =
  * cook: the instruction that cooks it. `also` lists other spellings and which of those forms each one is.
  */
 const WORDS = Object.freeze({
-  chicken: { one: "chicken", cook: "Cook the chicken through" },
+  chicken: { one: "chicken", cook: "Cook the chicken through", also: { "Cook the chicken through and slice it": "cookSliced" } },
   turkey: { one: "turkey", cook: "Brown the turkey" },
-  salmon: { one: "salmon", cook: "Bake or pan-cook the salmon" },
-  beef: { one: "beef", cook: "Brown the beef, or shape it into a patty", also: { "lean beef": "one" } },
+  salmon: { one: "salmon", cook: "Bake or pan-cook the salmon", also: { "roast 12 to 15 minutes more": "roastMore" } },
+  beef: { one: "beef", cook: "Brown the beef, or shape it into a patty", cookSliced: "Brown the beef", also: { "lean beef": "one" } },
   tuna: { one: "tuna", cook: "Drain the tuna" },
   tofu: { one: "tofu", cook: "Cook the tofu until golden" },
   tempeh: { one: "tempeh", cook: "Brown the tempeh" },
@@ -253,8 +279,9 @@ const WORDS = Object.freeze({
   cottage_cheese: { one: "cottage cheese" },
   milk: { one: "milk" },
   soy_milk: { one: "soy milk" },
-  brown_rice: { one: "brown rice", also: { rice: "one" } },
+  brown_rice: { one: "brown rice", short: "rice", also: { rice: "short" } },
   quinoa: { one: "quinoa" },
+  pasta: { one: "whole-wheat pasta", short: "pasta", also: { pasta: "short" } },
   potato: { one: "potato" },
   sweet_potato: { one: "sweet potato" },
   almonds: { one: "almonds" },
@@ -276,11 +303,38 @@ const WORDS = Object.freeze({
   apple: { one: "apple", a: "an apple" },
   banana: { one: "banana", a: "a banana" },
   orange: { one: "orange", a: "an orange" },
-  strawberries: { one: "strawberries" },
-  blueberries: { one: "blueberries", also: { berries: "one" } },
+  strawberries: { one: "strawberry", many: "strawberries" },
+  blueberries: { one: "blueberry", many: "blueberries", also: { berries: "many" } },
+  // Stand-ins: never in a meal as written, so only ever the words a meal is changed to.
+  chicken_thigh: { one: "chicken thigh", cook: "Cook the chicken thigh through", cookSliced: "Cook the chicken thigh through and slice it" },
+  steak: { one: "steak", cook: "Cook the steak", cookSliced: "Cook the steak and slice it" },
+  pork: { one: "pork", cook: "Cook the pork through", cookSliced: "Cook the pork through and slice it" },
+  shrimp: { one: "shrimp", cook: "Cook the shrimp until pink", roastMore: "roast 6 to 8 minutes more, until pink" },
+  cod: { one: "cod", cook: "Bake or pan-cook the cod" },
+  tilapia: { one: "tilapia", cook: "Bake or pan-cook the tilapia", roastMore: "roast 10 to 12 minutes more" },
+  pinto_beans: { one: "pinto bean", many: "pinto beans" },
+  kidney_beans: { one: "kidney bean", many: "kidney beans" },
+  white_rice: { one: "white rice", short: "rice" },
+  white_pasta: { one: "pasta" },
+  cashews: { one: "cashews" },
+  peanuts: { one: "peanuts" },
+  sunflower_seeds: { one: "sunflower seeds" },
+  asparagus: { one: "asparagus" },
+  brussels_sprouts: { one: "Brussels sprouts" },
+  peas: { one: "peas" },
+  grapes: { one: "grapes", a: "grapes" },
+  pear: { one: "pear", a: "a pear" },
+  raspberries: { one: "raspberry", many: "raspberries" },
+  mango: { one: "mango", many: "mango" },
+  pineapple: { one: "pineapple", many: "pineapple" },
+  peach: { one: "peach", many: "peaches", a: "a peach" },
 });
+/** What a form falls back to when the food it changes to has no words of its own for it. */
+const FALLBACK = Object.freeze({ a: (w) => w.many ?? w.one, cookSliced: (w) => w.cook, roastMore: (w, found) => found });
+const VERB_FORMS = new Set(["cook", "cookSliced"]);
 const SPELLINGS = new Map();                        // lower-case spelling → { food, form }
 for (const [food, w] of Object.entries(WORDS)) {
+  if (isStandIn(food)) continue;                     // a meal is never written with one
   for (const form of ["one", "many", "a", "cook"]) if (w[form]) SPELLINGS.set(w[form].toLowerCase(), { food, form });
   for (const [spelling, form] of Object.entries(w.also ?? {})) SPELLINGS.set(spelling.toLowerCase(), { food, form });
 }
@@ -297,9 +351,10 @@ function reword(text, swapped, toppingKept) {
     const { food, form } = SPELLINGS.get(found.toLowerCase());
     if (!to.has(food)) return found;
     const w = WORDS[to.get(food)];
-    const word = w[form] ?? (form === "a" ? w.many ?? w.one : w.one);
+    const word = w[form] ?? (FALLBACK[form] ?? ((x) => x.one))(w, found);
+    if (word === found) return found;
     const upper = /^[A-Z]/.test(found);
-    if (form === "cook") return upper ? word : word[0].toLowerCase() + word.slice(1);
+    if (VERB_FORMS.has(form)) return upper ? word : word[0].toLowerCase() + word.slice(1);
     return upper ? word[0].toUpperCase() + word.slice(1) : word;
   });
 }
@@ -324,6 +379,11 @@ export const FOOD_LABELS = Object.freeze({
   cucumber: "Cucumber", carrots: "Carrots", romaine: "Romaine", zucchini: "Zucchini", onion: "Onion", green_beans: "Green beans",
   cauliflower: "Cauliflower", mushrooms: "Mushrooms", kale: "Kale", banana: "Banana", apple: "Apple", orange: "Orange",
   blueberries: "Blueberries", strawberries: "Strawberries",
+  chicken_thigh: "Chicken thighs", steak: "Steak", pork: "Pork", shrimp: "Shrimp", cod: "Cod", tilapia: "Tilapia",
+  pinto_beans: "Pinto beans", kidney_beans: "Kidney beans", white_rice: "White rice", white_pasta: "White pasta",
+  white_bread: "White bread", flour_tortilla: "Flour tortillas", cashews: "Cashews", peanuts: "Peanuts",
+  sunflower_seeds: "Sunflower seeds", asparagus: "Asparagus", brussels_sprouts: "Brussels sprouts", peas: "Peas",
+  grapes: "Grapes", pear: "Pear", raspberries: "Raspberries", mango: "Mango", pineapple: "Pineapple", peach: "Peach",
 });
 
 const NO_PREFS = Object.freeze({ dislikes: new Set(), favorites: new Set(), favoriteMeals: new Set(), allergies: new Set(),
@@ -342,7 +402,8 @@ function readPrefs(prefs) {
   const dislikes = new Set([...(prefs.dislikes ?? [])].map(known));
   const replace = {};
   for (const [from, to] of Object.entries(prefs.replace ?? {})) {
-    if (GROUP_OF.get(known(from)) !== GROUP_OF.get(known(to)) || from === to || !GROUP_OF.has(from)) throw new Error(`${to} can't stand in for ${from}`);
+    if (GROUP_OF.get(known(from)) !== GROUP_OF.get(known(to)) || from === to || !GROUP_OF.has(from) || isStandIn(from)
+      || (isStandIn(to) && !STANDS_FOR[to].includes(from))) throw new Error(`${to} can't stand in for ${from}`);
     if (!banned.has(to)) replace[from] = to;
   }
   const favoriteMeals = new Set([...(prefs.favoriteMeals ?? [])].map((id) => { if (!MEAL_BY_ID.has(id)) throw new Error(`unknown meal ${id}`); return id; }));
@@ -371,7 +432,8 @@ function mealFor(meal, diet, prefs = NO_PREFS) {
     if (!prefs.out.has(line.food) && wanted === undefined) { items.push({ food: line.food, units: line.units, role: line.role }); continue; }
     const group = line.keep ? null : GROUP_OF.get(line.food);
     const fits = (food) => food !== line.food && allowed(food, diet) && !prefs.out.has(food) && prefs.replace[food] === undefined && !taken.has(food);
-    const to = group ? (wanted !== undefined && fits(wanted) ? wanted : group.foods.find(fits)) : undefined;
+    // The planner's own choice is never a stand-in: those come in only when the person picks one.
+    const to = group ? (wanted !== undefined && fits(wanted) ? wanted : group.foods.find((food) => !isStandIn(food) && fits(food))) : undefined;
     if (!to) {
       if (line.role === "O") { toppingKept = false; taken.delete(line.food); continue; }
       return null;
@@ -389,14 +451,53 @@ function mealFor(meal, diet, prefs = NO_PREFS) {
 export function substitutesFor(food, diet = "none", prefs) {
   const { out, replace } = readPrefs(prefs), group = GROUP_OF.get(food);
   if (!group) return [];
-  return group.foods.filter((other) => other !== food && allowed(other, diet) && !out.has(other) && replace[other] === undefined);
+  return group.foods.filter((other) => other !== food && allowed(other, diet) && !out.has(other) && replace[other] === undefined
+    && (!isStandIn(other) || STANDS_FOR[other].includes(food)));
 }
 
-/** Every food the meals use that this diet (and these allergies) allow, for the page's lists of foods to love or rule out. */
-export function foodsOnDiet(diet = "none", allergies) {
+/**
+ * Every food the meals use that this diet (and these allergies) allow, for the page's lists of foods to love or rule
+ * out. With `standIns`, also each stand-in the diet and allergies allow that has a food in these meals to take the
+ * place of (an allergy doesn't stop that: a stand-in can go where a food the allergy rules out was written).
+ */
+export function foodsOnDiet(diet = "none", allergies, { standIns = false } = {}) {
   const used = new Set(), p = allergies ? readPrefs({ allergies }) : NO_PREFS;
   for (const meal of MEALS) { const made = mealFor(meal, diet, p); if (made) for (const item of made.items) used.add(item.food); }
+  if (standIns) {
+    const written = allergies ? new Set(foodsOnDiet(diet)) : new Set(used);
+    for (const [food, list] of Object.entries(STANDS_FOR)) {
+      if (allowed(food, diet) && !p.out.has(food) && list.some((other) => written.has(other))) used.add(food);
+    }
+  }
   return Object.keys(FOODS).filter((food) => used.has(food));
+}
+
+/**
+ * Where the stand-ins a person loves go, in the order they picked them: each takes the place of the first food in
+ * STANDS_FOR that it would then show up in, in a meal this person eats (the meals of the day in `pattern`, made for
+ * their diet, allergies and don't-eat foods), that they don't also love and that nothing already replaces. A pear
+ * goes in place of apple only if a meal they eat has apple. `replace` holds the replacements already made. A
+ * stand-in already in use, ruled out by the diet or an allergy, or not a stand-in at all is passed over.
+ * @returns {{replace: Object<string, string>, unplaced: Array<[string, string[]]>}} the new replacements
+ *   (from → stand-in), and each stand-in left without a place, with the foods it could have taken (none when no
+ *   meal they eat has any of them).
+ */
+export function placeStandIns(loved, diet = "none", { favorites = [], replace = {}, allergies = [], dislikes = [], pattern } = {}) {
+  const fav = new Set(favorites), banned = allergenFoods(allergies), slots = slotsEaten(pattern);
+  const taken = new Set(Object.keys(replace)), inUse = new Set(Object.values(replace));
+  const placed = {}, unplaced = [];
+  // Whether a meal the person eats would hold the stand-in once it takes the place of `from`.
+  const lands = (food, from) => {
+    const p = readPrefs({ allergies, dislikes, replace: { ...replace, ...placed, [from]: food } });
+    return MEALS.some((meal) => slots.includes(meal.slot) && mealFor(meal, diet, p)?.items.some((item) => item.food === food));
+  };
+  for (const food of loved) {
+    if (!isStandIn(food) || inUse.has(food) || !allowed(food, diet) || banned.has(food)) continue;
+    const options = STANDS_FOR[food].filter((other) => allowed(other, diet) && lands(food, other));
+    const from = options.find((other) => !fav.has(other) && !taken.has(other));
+    if (from) { placed[from] = food; taken.add(from); inUse.add(food); } else unplaced.push([food, options]);
+  }
+  return { replace: placed, unplaced };
 }
 
 /** The meals a person can choose from for one slot, in the library's order. */
@@ -442,6 +543,11 @@ function readPattern(pattern) {
   const mains = MAIN_SLOTS.filter((slot) => pat[slot]);
   if (!mains.length) throw new Error("a day needs at least one meal");
   return { mains, snacks: Boolean(pat.snacks) };
+}
+/** The slots a meal pattern eats from: its main meals, and snacks if it has them. */
+export function slotsEaten(pattern) {
+  const { mains, snacks } = readPattern(pattern);
+  return snacks ? [...mains, "snack"] : mains;
 }
 /** How many snacks a day holds for this pattern. `extra` is what the planner adds when the meals can't hold the calories. */
 export function snacksFor(calories, pattern, extra = 0) {

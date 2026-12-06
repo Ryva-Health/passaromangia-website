@@ -7,40 +7,56 @@
  * offers these, so whatever a person picks changes their week. Anything else is "not in our meals yet".
  */
 import { FOODS } from "./plan-foods.mjs";
-import { ALLERGENS, FOOD_LABELS, SLOTS, allergenFoods, foodsOnDiet, mealOptions } from "./plan-meals.mjs";
+import { ALLERGENS, FOOD_LABELS, SLOTS, STANDS_FOR, allergenFoods, foodsOnDiet, isStandIn, mealOptions, placeStandIns } from "./plan-meals.mjs";
 
 /** The most foods and dishes a person picks on one question (ours). */
 export const MAX_PICKS = 10;
 
 /** Other words people use for a food, beyond its label (ours). */
 const FOOD_WORDS = Object.freeze({
-  chicken: ["chicken breast", "poultry"], turkey: ["turkey", "ground turkey"], beef: ["beef", "steak", "ground beef", "red meat"],
+  chicken: ["chicken breast"], turkey: ["turkey", "ground turkey"], beef: ["beef", "ground beef", "hamburger meat"],
   salmon: ["salmon"], tuna: ["tuna", "canned tuna"], eggs: ["egg", "eggs", "omelet", "omelette"], tofu: ["tofu", "bean curd"],
   tempeh: ["tempeh"], lentils: ["lentil", "dal", "dhal"], black_beans: ["black bean"], chickpeas: ["chickpea", "garbanzo"],
   edamame: ["edamame", "soybean"], peanut_butter: ["pb", "peanut butter", "peanut"], almonds: ["almond"], walnuts: ["walnut"],
   chia: ["chia", "chia seed"], pumpkin_seeds: ["pumpkin seed", "pepita"], greek_yogurt: ["yogurt", "yoghurt", "greek yoghurt"],
   cottage_cheese: ["cottage cheese"], milk: ["milk", "dairy milk", "cow's milk"], soy_milk: ["soy milk", "soymilk"],
   cheddar: ["cheddar"], mozzarella: ["mozzarella"], feta: ["feta"], hummus: ["hummus", "houmous"],
-  oats: ["oat", "oatmeal", "porridge", "rolled oats"], brown_rice: ["rice"], quinoa: ["quinoa"],
-  pasta: ["pasta", "spaghetti", "penne", "noodle"], bread: ["bread", "toast", "whole wheat bread"],
-  wheat_tortilla: ["tortilla", "wrap", "flour tortilla"], corn_tortilla: ["corn tortilla", "tortilla"],
+  oats: ["oat", "oatmeal", "porridge", "rolled oats"], brown_rice: ["rice", "brown rice"], quinoa: ["quinoa"],
+  pasta: ["pasta", "spaghetti", "penne", "noodle", "whole wheat pasta"], bread: ["bread", "toast", "whole wheat bread"],
+  wheat_tortilla: ["tortilla", "wrap", "whole wheat tortilla"], corn_tortilla: ["corn tortilla", "tortilla"],
   sweet_potato: ["sweet potato", "yam"], potato: ["potato", "baked potato"], olive_oil: ["olive oil"], avocado: ["avocado", "avo", "guacamole"],
   tomato_sauce: ["tomato sauce", "marinara"], canned_tomatoes: ["canned tomato", "chopped tomato"], spinach: ["spinach"],
   broccoli: ["broccoli"], bell_pepper: ["pepper", "bell pepper", "capsicum"], tomato: ["tomato"], cucumber: ["cucumber"],
   carrots: ["carrot"], romaine: ["lettuce", "romaine"], zucchini: ["zucchini", "courgette"], onion: ["onion"],
   green_beans: ["green bean", "string bean"], cauliflower: ["cauliflower"], mushrooms: ["mushroom"], kale: ["kale"],
   banana: ["banana"], apple: ["apple"], orange: ["orange"], blueberries: ["blueberry"], strawberries: ["strawberry"],
+  chicken_thigh: ["chicken thigh", "thigh", "dark meat"], steak: ["steak", "sirloin", "beef steak"],
+  pork: ["pork", "pork chop", "pork loin", "pork tenderloin"], shrimp: ["shrimp", "prawn", "shellfish"],
+  cod: ["cod", "white fish", "whitefish"], tilapia: ["tilapia", "white fish", "whitefish"],
+  pinto_beans: ["pinto", "pinto bean"], kidney_beans: ["kidney bean", "red kidney bean", "red bean"],
+  white_rice: ["rice", "white rice", "jasmine rice", "basmati rice", "jasmine", "basmati"],
+  white_pasta: ["pasta", "spaghetti", "white pasta", "regular pasta"], white_bread: ["bread", "white bread", "sandwich bread"],
+  flour_tortilla: ["flour tortilla", "tortilla"], cashews: ["cashew"], peanuts: ["peanut"], sunflower_seeds: ["sunflower seed", "sunflower"],
+  asparagus: ["asparagus"], brussels_sprouts: ["brussels sprout", "brussel sprout", "sprout"], peas: ["pea", "green pea", "garden pea"],
+  grapes: ["grape"], pear: ["pear"], raspberries: ["raspberry"], mango: ["mango"], pineapple: ["pineapple"], peach: ["peach", "peaches"],
 });
 
-/** Words that name several foods at once (ours). Picking one picks every food in it that the person can have. */
+/**
+ * Words that name several foods at once (ours). Ruling one out rules out every food in it. Loving one loves the
+ * foods in it that the meals are written with: a stand-in (white rice, shrimp) changes the week, so it is loved only
+ * when picked by name.
+ */
 const GROUPS = Object.freeze([
-  ["fish", "Fish", ["salmon", "tuna"], ["fish", "seafood"]],
+  ["fish", "Fish", ["salmon", "tuna", "cod", "tilapia"], ["fish"]],
+  ["seafood", "Fish and seafood", ["salmon", "tuna", "cod", "tilapia", "shrimp"], ["seafood"]],
   ["cheese", "Cheese", ["cheddar", "mozzarella", "feta", "cottage_cheese"], ["cheese"]],
-  ["beans", "Beans", ["black_beans", "chickpeas"], ["bean", "legume"]],
-  ["nuts", "Nuts", ["almonds", "walnuts"], ["nut", "tree nut"]],
-  ["seeds", "Seeds", ["chia", "pumpkin_seeds"], ["seed"]],
-  ["berries", "Berries", ["blueberries", "strawberries"], ["berry", "berries"]],
-  ["meat", "Meat", ["chicken", "turkey", "beef"], ["meat"]],
+  ["beans", "Beans", ["black_beans", "chickpeas", "pinto_beans", "kidney_beans"], ["bean", "legume"]],
+  ["nuts", "Nuts", ["almonds", "walnuts", "cashews"], ["nut", "tree nut"]],
+  ["seeds", "Seeds", ["chia", "pumpkin_seeds", "sunflower_seeds"], ["seed"]],
+  ["berries", "Berries", ["blueberries", "strawberries", "raspberries"], ["berry", "berries"]],
+  ["meat", "Meat", ["chicken", "turkey", "beef", "chicken_thigh", "steak", "pork"], ["meat"]],
+  ["poultry", "Poultry", ["chicken", "turkey", "chicken_thigh"], ["poultry"]],
+  ["red_meat", "Red meat", ["beef", "steak", "pork"], ["red meat"]],
   ["dairy", "Dairy", ["greek_yogurt", "cottage_cheese", "milk", "cheddar", "mozzarella", "feta"], ["dairy"]],
   ["leafy_greens", "Leafy greens", ["spinach", "kale", "romaine"], ["greens", "leafy green", "salad greens"]],
 ]);
@@ -78,7 +94,7 @@ const DISHES = Object.freeze([
 const DIET_WORDS = Object.freeze({ vegetarian: "vegetarian", vegan: "vegan", no_dairy: "dairy-free", no_gluten: "gluten-free" });
 /** The foods a diet's meals use, worked out once per diet. */
 const ON_DIET = new Map();
-const onDiet = (diet) => { if (!ON_DIET.has(diet)) ON_DIET.set(diet, new Set(foodsOnDiet(diet))); return ON_DIET.get(diet); };
+const onDiet = (diet) => { if (!ON_DIET.has(diet)) ON_DIET.set(diet, new Set(foodsOnDiet(diet, undefined, { standIns: true }))); return ON_DIET.get(diet); };
 
 /** Lower case, no accents or punctuation, and each word's simple plural made singular, so "Tomatoes" finds "tomato". */
 export function normalize(text) {
@@ -127,18 +143,61 @@ function matchScore(query, name) {
   return 0;
 }
 
+const allergyWord = (food, allergies) => ALLERGENS[[...allergies].find((key) => ALLERGENS[key].foods.includes(food))].word;
+const dietWord = (food, diet) => { const part = diet.split("+").find((d) => !onDiet(d).has(food)) ?? diet; return DIET_WORDS[part] ?? part; };
+/** Why a person can't love a food: an allergy, the diet, or their don't-eat list. "" when they can. */
+function whyNot(food, { diet = "none", allergies = [], dislikes = [] } = {}) {
+  return allergenFoods(allergies).has(food) ? `Left out for your ${allergyWord(food, allergies)} allergy`
+    : !onDiet(diet).has(food) ? `Not in a ${dietWord(food, diet)} week`
+    : dislikes.includes(food) ? "On your don't-eat list" : "";
+}
+/** The foods loving an entry names: a group's foods the meals are written with, or the one food. */
+const lovable = (item) => (item.kind === "group" ? item.foods.filter((food) => !isStandIn(food)) : item.foods);
+const label = (food) => FOOD_LABELS[food].replace(/^(?!Greek|Brussels)\w/, (c) => c.toLowerCase());
+const orList = (words) => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} or ${words.at(-1)}`);
+const andList = (words) => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`);
+
+/**
+ * Why a loved stand-in has no place, after "It" or its name: `options` are the foods it could take the place of in
+ * the meals the person eats (from `placeStandIns`), `favorites` the foods they love, `took` the words for a food
+ * another stand-in or swap already replaced.
+ */
+export function noPlace(food, options, { diet = "none", favorites = [], took = "your other picks took" } = {}) {
+  if (!options.length) {
+    const all = STANDS_FOR[food].filter((other) => onDiet(diet).has(other));
+    return `would replace ${orList(all.map(label))}, which ${all.length > 1 ? "aren't" : "isn't"} in the meals you eat`;
+  }
+  const loved = options.filter((other) => favorites.includes(other)), taken = options.filter((other) => !favorites.includes(other));
+  const parts = [loved.length ? `you love ${andList(loved.map(label))}` : "", taken.length ? `${took} ${andList(taken.map(label))}` : ""];
+  return `would replace ${orList(options.map(label))}: ${parts.filter(Boolean).join(" and ")}`;
+}
+
+/**
+ * Where a loved stand-in would go, given the foods loved so far (`loves`, in the order picked) and the rest of the
+ * person's answers: the food it takes the place of, or why it has none. Picks before it in `loves` take their places
+ * first, as they will in the week.
+ */
+function standInPlace(food, { diet, allergies, dislikes, pattern, loves }) {
+  const favorites = loves.filter((other) => other !== food);
+  const before = loves.includes(food) ? loves.slice(0, loves.indexOf(food)) : loves;
+  const context = { favorites, allergies, dislikes, pattern };
+  const { replace } = placeStandIns(before, diet, context);
+  const placed = placeStandIns([food], diet, { ...context, replace });
+  const [from] = Object.keys(placed.replace);
+  if (from) return { instead: from, why: "" };
+  return { instead: null, why: `It ${noPlace(food, placed.unplaced[0]?.[1] ?? [], { diet, favorites })}` };
+}
+
 /**
  * Whether a person can have an entry, and what picking it adds. `mode` is "love" or "avoid".
- * Loving adds the foods they can have, or a dish's meals they can have. Avoiding adds the foods not already out.
- * @returns {{ok: boolean, foods: string[], meals: string[], why: string}}
+ * Loving adds the foods they can have, or a dish's meals they can have; a loved stand-in also says which food it
+ * would take the place of (`instead`), given the other foods loved (`loves`, foods in the order picked) and the
+ * meals of the day they eat (`pattern`, as the planner takes it). Avoiding
+ * adds the foods not already out.
+ * @returns {{ok: boolean, foods: string[], meals: string[], why: string, instead?: string}}
  */
-export function availability(item, { diet = "none", allergies = [], dislikes = [], mode = "love" } = {}) {
+export function availability(item, { diet = "none", allergies = [], dislikes = [], loves = [], pattern, mode = "love" } = {}) {
   const banned = allergenFoods(allergies), out = new Set(dislikes);
-  const allergyLabel = (food) => ALLERGENS[[...allergies].find((key) => ALLERGENS[key].foods.includes(food))].word;
-  const dietWord = (food) => { const part = diet.split("+").find((d) => !onDiet(d).has(food)) ?? diet; return DIET_WORDS[part] ?? part; };
-  const reason = (food) => banned.has(food) ? `Left out for your ${allergyLabel(food)} allergy`
-    : !onDiet(diet).has(food) ? `Not in a ${dietWord(food)} week`
-    : out.has(food) ? "On your don't-eat list" : "";
   if (item.kind === "dish") {
     if (mode === "avoid") return { ok: false, foods: [], meals: [], why: "Pick the foods instead" };
     const prefs = { allergies, dislikes: [...out] };
@@ -151,11 +210,28 @@ export function availability(item, { diet = "none", allergies = [], dislikes = [
     const foods = item.foods.filter((food) => !banned.has(food) && onDiet(diet).has(food));
     if (foods.length) return { ok: true, foods, meals: [], why: "" };
     const first = item.foods[0];
-    return { ok: false, foods: [], meals: [], why: banned.has(first) ? `Already out for your ${allergyLabel(first)} allergy` : `Already out of a ${dietWord(first)} week` };
+    return { ok: false, foods: [], meals: [], why: banned.has(first) ? `Already out for your ${allergyWord(first, allergies)} allergy` : `Already out of a ${dietWord(first, diet)} week` };
   }
-  const foods = item.foods.filter((food) => !reason(food));
-  if (foods.length) return { ok: true, foods, meals: [], why: "" };
-  return { ok: false, foods: [], meals: [], why: reason(item.foods[0]) };
+  const context = { diet, allergies, dislikes };
+  const named = lovable(item);
+  const foods = named.filter((food) => !whyNot(food, context));
+  if (!foods.length) return { ok: false, foods: [], meals: [], why: whyNot(named[0], context) };
+  if (item.kind === "food" && isStandIn(foods[0])) {
+    const { instead, why } = standInPlace(foods[0], { diet, allergies, dislikes, pattern, loves });
+    return instead ? { ok: true, foods, meals: [], why: "", instead } : { ok: false, foods: [], meals: [], why };
+  }
+  return { ok: true, foods, meals: [], why: "" };
+}
+
+/**
+ * The foods a list of love picks adds, in the order picked: each food entry's food and each group's foods, less
+ * those the diet, allergies or dislikes rule out. Dishes add meals, not foods. This is what `loves` means above.
+ */
+export function lovedFoods(keys, context = {}) {
+  return [...new Set(keys.flatMap((key) => {
+    const item = BY_KEY.get(key);
+    return item && item.kind !== "dish" ? lovable(item).filter((food) => !whyNot(food, context)) : [];
+  }))];
 }
 
 /**
@@ -172,7 +248,9 @@ export function search(query, context = {}, limit = 8) {
     // A name that is exactly the entry's own label beats the same words as another entry's alias: "oatmeal" is the dish.
     .map((item) => ({ item, score: item.plain === q ? 101 : Math.max(...item.names.map((name) => matchScore(q, name))) }))
     .filter((hit) => hit.score > 0)
-    .sort((a, b) => b.score - a.score || kindOrder[a.item.kind] - kindOrder[b.item.kind] || a.item.label.localeCompare(b.item.label, "en"))
+    // On a tie, a food the meals are written with comes before a stand-in: "pasta" lists whole-wheat pasta first.
+    .sort((a, b) => b.score - a.score || kindOrder[a.item.kind] - kindOrder[b.item.kind]
+      || Number(isStandIn(a.item.foods[0] ?? "")) - Number(isStandIn(b.item.foods[0] ?? "")) || a.item.label.localeCompare(b.item.label, "en"))
     .slice(0, limit)
     .map(({ item }) => ({ ...item, ...availability(item, { ...context, mode }) }));
 }

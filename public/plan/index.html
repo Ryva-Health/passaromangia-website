@@ -144,7 +144,9 @@
   dialog { border: 0; border-radius: var(--radius); padding: 22px 20px; width: min(480px, calc(100% - 24px)); max-height: 86vh; overflow: auto; color: var(--ink); background: var(--card); font-family: var(--body); }
   dialog::backdrop { background: rgba(30, 43, 34, .5); }
   dialog h3 { font-size: 26px; margin-bottom: 6px; }
-  dialog #sheetClose { position: sticky; bottom: 0; box-shadow: 0 -12px 10px 8px var(--card), 0 22px 0 8px var(--card); }
+  /* Done, and any message about the last tap, stay in view however far down the list the visitor is. */
+  dialog .sheet-foot { position: sticky; bottom: 0; margin-top: 16px; background: var(--card); box-shadow: 0 -12px 10px 8px var(--card), 0 22px 0 8px var(--card); }
+  dialog .sheet-foot .error { margin: 0 0 10px; }
   .sheet-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 16px; }
   .sheet-label { font-size: 15px; font-weight: 800; color: var(--ink-2); margin: 12px 0 0; }
   .pick { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); }
@@ -369,15 +371,17 @@
 <dialog id="sheet" aria-labelledby="sheetTitle">
   <h3 id="sheetTitle"></h3>
   <div id="sheetBody"></div>
-  <p class="error" id="sheetError" role="alert" hidden></p>
-  <button class="btn" type="button" id="sheetClose" style="margin-top:16px">Done</button>
+  <div class="sheet-foot">
+    <p class="error" id="sheetError" role="alert" hidden></p>
+    <button class="btn" type="button" id="sheetClose">Done</button>
+  </div>
 </dialog>
 
 <script type="module">
 import { RULES, buildPlan, feetInchesToCm, poundsToKg, screenOut } from "/plan/plan-calc.mjs";
 import { FOODS } from "/plan/plan-foods.mjs";
-import { AISLES, ALLERGENS, FOOD_LABELS, MAIN_SLOTS, MEALS, SLOTS, amountWords, describeItem, foodsOnDiet, labelCheck, leavesOutGluten, mealOptions, planWeek, shortSlots, substitutesFor } from "/plan/plan-meals.mjs";
-import { BY_KEY, MAX_PICKS, availability, quickPicks, search } from "/plan/plan-search.mjs";
+import { AISLES, ALLERGENS, FOOD_LABELS, MAIN_SLOTS, MEALS, SLOTS, amountWords, describeItem, foodsOnDiet, isStandIn, labelCheck, leavesOutGluten, mealOptions, placeStandIns, planWeek, shortSlots, substitutesFor } from "/plan/plan-meals.mjs";
+import { BY_KEY, MAX_PICKS, availability, lovedFoods, noPlace, quickPicks, search } from "/plan/plan-search.mjs";
 import { AGES, CHOKING, MAX_PEOPLE, personProblem, referenceEnergy, underFour, youngChild } from "/plan/plan-household.mjs";
 import { PRICE_MONTH, dayDollars, groceryCost, lineCost, lineWords, weekDollars } from "/plan/plan-cost.mjs";
 
@@ -475,8 +479,15 @@ function planDiet() {
   if (!answers.avoid.has("Gluten")) return diet;
   return diet === "none" || diet === "no_gluten" ? "no_gluten" : `${diet}+no_gluten`;
 }
+/** The meals of the day the visitor eats, as the planner takes them. */
+const answerPattern = () => ({ breakfast: answers.meals.has("breakfast"), lunch: answers.meals.has("lunch"), dinner: answers.meals.has("dinner"), snacks: answers.snacks });
 /** The foods a list of search picks stands for, keeping only what the person can have now. */
-const picked = (keys, mode, dislikes = []) => keys.map((key) => ({ ...BY_KEY.get(key), ...availability(BY_KEY.get(key), { diet: planDiet(), allergies: [...answers.allergies], dislikes, mode }) }));
+const picked = (keys, mode, dislikes = []) => {
+  const context = { diet: planDiet(), allergies: [...answers.allergies], dislikes, pattern: answerPattern(), mode };
+  // A loved food that stands in for another (white rice for brown rice) goes where the other loves leave room.
+  const loves = mode === "love" ? lovedFoods(keys, context) : [];
+  return keys.map((key) => ({ ...BY_KEY.get(key), ...availability(BY_KEY.get(key), { ...context, loves }) }));
+};
 const dislikedFoods = () => [...new Set(picked(answers.dislikes, "avoid").flatMap((item) => item.foods))];
 
 function tapList(options, current, onPick) {
@@ -556,7 +567,10 @@ function searchStep(mode) {
   const msg = el("p", { class: "error", role: "alert", hidden: "" });
   const go = el("button", { class: "btn", type: "button" });
   go.addEventListener("click", next);
-  const context = () => ({ diet: planDiet(), allergies: [...answers.allergies], dislikes: love ? dislikedFoods() : [], mode });
+  const context = () => {
+    const base = { diet: planDiet(), allergies: [...answers.allergies], dislikes: love ? dislikedFoods() : [], pattern: answerPattern(), mode };
+    return { ...base, loves: love ? lovedFoods(answers.loves, base) : [] };
+  };
 
   function add(item) {
     msg.hidden = true;
@@ -581,7 +595,7 @@ function searchStep(mode) {
   function draw() {
     chosen.replaceChildren(...picked(list, mode, context().dislikes).map((item) => {
       const b = el("button", { class: `chip${item.ok ? "" : " off"}`, type: "button", "aria-label": `${item.label}${item.ok ? "" : ` (${item.why})`}. Tap to remove.`,
-        text: `${love ? "♥ " : "✕ "}${item.label}${item.ok ? "" : ` (${item.why.toLowerCase()})`}` });
+        text: `${love ? "♥ " : "✕ "}${item.label}${!item.ok ? ` (${item.why.toLowerCase()})` : item.instead ? ` (for ${lower(item.instead)})` : ""}` });
       b.addEventListener("click", () => { list.splice(list.indexOf(item.key), 1); msg.hidden = true; draw(); });
       return el("li", {}, b);
     }));
@@ -590,7 +604,9 @@ function searchStep(mode) {
     const label = el("p", { class: "sheet-label", text: query ? (found.length ? "Matches" : "") : love ? "Popular picks" : "Often left out" });
     results.replaceChildren(...(label.textContent ? [label] : []), ...found.map((item) => {
       const on = list.includes(item.key);
-      const detail = !item.ok ? item.why : on ? "Added. Tap to remove." : item.kind === "dish" ? "Dish" : item.kind === "group" ? andList(item.foods.map((food) => lower(food))) : "";
+      const instead = item.instead ? `in place of ${lower(item.instead)}` : "";
+      const detail = !item.ok ? item.why : on ? `Added${instead ? `, ${instead}` : ""}. Tap to remove.` : item.kind === "dish" ? "Dish"
+        : item.kind === "group" ? andList(item.foods.map((food) => lower(food))) : item.instead ? `In place of ${lower(item.instead)}` : "";
       const b = el("button", { class: "result", type: "button", "aria-pressed": String(on) }, el("b", { text: item.label }), ...(detail ? [el("span", { text: detail })] : []));
       if (!item.ok) b.disabled = true;
       b.addEventListener("click", () => add(item));
@@ -912,14 +928,17 @@ function swapMeal(dayIndex, mealIndex) {
 }
 
 // ── Food choices: swap one food for another, rule a food out, ask for more of one ──────────
-const lower = (food) => FOOD_LABELS[food].toLowerCase();
+/** A food's label inside a sentence: small first letter, except a word that keeps its capital. */
+const lower = (food) => FOOD_LABELS[food].replace(/^(?!Greek|Brussels)\w/, (c) => c.toLowerCase());
 const SLOT_PLURALS = { breakfast: "breakfasts", lunch: "lunches", dinner: "dinners", snack: "snacks" };
 
 /** Makes one change to the food choices. Returns "" when it worked, or why it was refused (and changes nothing). */
 function changePrefs(mutate) {
   const before = prefs;
   const next = { dislikes: new Set(prefs.dislikes), favorites: new Set(prefs.favorites), dishes: new Map(prefs.dishes), allergies: prefs.allergies, replace: { ...prefs.replace } };
-  mutate(next);
+  const refused = mutate(next);
+  if (typeof refused === "string") return refused;
+  settleStandIns(next);
   const short = shortSlots(targets.diet, plannerPrefs(next));
   if (short.length) return `That would leave too few ${short.map((slot) => SLOT_PLURALS[slot]).join(" and ")} to fill a week. Put another food back first.`;
   prefs = next;
@@ -931,10 +950,44 @@ function changePrefs(mutate) {
   renderWeek();
   return "";
 }
-const ruleOut = (food) => (next) => { next.dislikes.add(food); next.favorites.delete(food); delete next.replace[food]; for (const [from, to] of Object.entries(next.replace)) if (to === food) delete next.replace[from]; };
-const putBack = (food) => (next) => { next.dislikes.delete(food); delete next.replace[food]; };
-const useInstead = (food, other) => (next) => { next.replace[food] = other; next.dislikes.delete(food); next.favorites.delete(food); };
-const toggleLove = (food) => (next) => { if (next.favorites.has(food)) next.favorites.delete(food); else { next.favorites.add(food); next.dislikes.delete(food); delete next.replace[food]; } };
+/** The food a loved stand-in is taking the place of, if it has one (white rice → brown rice). */
+const lovedPlace = (food, p = prefs) => (isStandIn(food) && p.favorites.has(food) ? Object.keys(p.replace).find((from) => p.replace[from] === food) : undefined);
+/** What placing a loved stand-in needs to know about the person's choices (`next`, or the current ones). */
+const standInContext = (p) => ({ favorites: [...p.favorites], replace: p.replace, allergies: [...p.allergies], dislikes: [...p.dislikes], pattern: targets.pattern });
+/** A stand-in that leaves a replacement is no longer loved, unless it still stands in somewhere else. */
+const dropIfLoose = (next, food) => { if (food && isStandIn(food) && !Object.values(next.replace).includes(food)) next.favorites.delete(food); };
+/**
+ * After a change, each loved stand-in that lost its place (its food came back, or became a favorite) takes the next
+ * one it can, as in the session; one with nowhere left to go is no longer loved.
+ */
+function settleStandIns(next) {
+  const loose = [...next.favorites].filter((food) => isStandIn(food) && !Object.values(next.replace).includes(food));
+  if (!loose.length) return;
+  const { replace, unplaced } = placeStandIns(loose, targets.diet, standInContext(next));
+  Object.assign(next.replace, replace);
+  for (const [food] of unplaced) next.favorites.delete(food);
+}
+const ruleOut = (food) => (next) => {
+  next.dislikes.add(food); next.favorites.delete(food);
+  if (!lovedPlace(next.replace[food], next)) delete next.replace[food];    // a loved stand-in keeps its place
+  for (const [from, to] of Object.entries(next.replace)) if (to === food) delete next.replace[from];
+};
+const putBack = (food) => (next) => { const was = next.replace[food]; next.dislikes.delete(food); delete next.replace[food]; dropIfLoose(next, was); };
+const useInstead = (food, other) => (next) => { const was = next.replace[food]; next.replace[food] = other; next.dislikes.delete(food); next.favorites.delete(food); if (was !== other) dropIfLoose(next, was); };
+const toggleLove = (food) => (next) => {
+  if (next.favorites.has(food)) {
+    next.favorites.delete(food);
+    if (isStandIn(food)) for (const [from, to] of Object.entries(next.replace)) if (to === food) delete next.replace[from];
+    return undefined;
+  }
+  next.favorites.add(food); next.dislikes.delete(food); delete next.replace[food];
+  if (!isStandIn(food) || Object.values(next.replace).includes(food)) return undefined;
+  // A food the meals aren't written with goes in place of a similar one (white rice for brown rice), if one is free.
+  const { replace, unplaced } = placeStandIns([food], targets.diet, standInContext(next));
+  if (unplaced.length) return `${FOOD_LABELS[food]} ${noPlace(food, unplaced[0][1], { diet: targets.diet, favorites: [...next.favorites], took: "you've already swapped" })}.`;
+  Object.assign(next.replace, replace);
+  return undefined;
+};
 
 const sheet = $("sheet");
 let sheetView = null;                                // redraws the open sheet after a change
@@ -985,8 +1038,8 @@ function foodSheet(food, was) {
 function allFoodsSheet() {
   openSheet(() => {
     $("sheetTitle").textContent = "Your foods";
-    const foods = foodsOnDiet(targets.diet, [...prefs.allergies]).filter((food) => food !== "olive_oil");
-    const body = [el("p", { class: "small", text: "Love a food and it shows up on more days. Rule one out and it leaves your week: something similar takes its place where the meal still works." })];
+    const foods = foodsOnDiet(targets.diet, [...prefs.allergies], { standIns: true }).filter((food) => food !== "olive_oil");
+    const body = [el("p", { class: "small", text: "Love a food and it shows up on more days. One your meals don't have yet, like white rice, takes the place of a similar food. Rule one out and it leaves your week: something similar takes its place where the meal still works." })];
     for (const aisle of AISLES) {
       const here = foods.filter((food) => FOODS[food].aisle === aisle).sort((a, b) => FOOD_LABELS[a].localeCompare(FOOD_LABELS[b], "en"));
       if (!here.length) continue;
@@ -1152,9 +1205,13 @@ function renderChanges() {
     return el("li", {}, button);
   };
   $("changes").replaceChildren(
-    ...Object.entries(prefs.replace).map(([from, to]) => chip(`${FOOD_LABELS[to]} for ${lower(from)}`, `${FOOD_LABELS[to]} in place of ${lower(from)}`, putBack(from))),
+    ...Object.entries(prefs.replace).filter(([from, to]) => lovedPlace(to) !== from)
+      .map(([from, to]) => chip(`${FOOD_LABELS[to]} for ${lower(from)}`, `${FOOD_LABELS[to]} in place of ${lower(from)}`, putBack(from))),
     ...[...prefs.dislikes].map((food) => chip(`No ${lower(food)}`, `No ${lower(food)}`, putBack(food))),
-    ...[...prefs.favorites].map((food) => chip(`♥ ${FOOD_LABELS[food]}`, `More ${lower(food)}`, toggleLove(food))),
+    ...[...prefs.favorites].map((food) => {
+      const from = lovedPlace(food);
+      return chip(`♥ ${FOOD_LABELS[food]}${from ? ` for ${lower(from)}` : ""}`, from ? `${FOOD_LABELS[food]} in place of ${lower(from)}` : `More ${lower(food)}`, toggleLove(food));
+    }),
     ...[...prefs.dishes.keys()].map((key) => chip(`♥ ${BY_KEY.get(key).label}`, `More ${BY_KEY.get(key).label.toLowerCase()}`, (next) => next.dishes.delete(key))),
     ...household.people.map((person, i) => chip(personLabel(person), `${personLabel(person)} eats with you`, () => {}, () => { household.people.splice(i, 1); renderWeek(); })));
 }
@@ -1164,7 +1221,7 @@ const allergyWords = () => ALLERGY.filter(([key]) => prefs.allergies.has(key)).m
 const roundTo = (n, step) => Math.round(n / step) * step;
 const cap = (text) => (text ? text[0].toUpperCase() + text.slice(1) : text);
 /** A meal name inside a sentence: first letter small, except a word that keeps its capital. */
-const lowerFirst = (name) => (/^Greek\b/.test(name) ? name : name[0].toLowerCase() + name.slice(1));
+const lowerFirst = (name) => (/^(Greek|Brussels)\b/.test(name) ? name : name[0].toLowerCase() + name.slice(1));
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 /** Favorites the visitor picked that their other answers rule out, with why. Set when the plan is made. */
 let unplaced = [];
@@ -1187,7 +1244,7 @@ function renderSession(week) {
   const standIns = (forAllergy) => {
     const by = new Map();
     for (const day of week.days) for (const meal of day.meals) for (const item of meal.items) {
-      if (!item.was || banned.has(item.was) !== forAllergy) continue;
+      if (!item.was || banned.has(item.was) !== forAllergy || lovedPlace(item.food) === item.was) continue;
       if (!by.has(item.food)) by.set(item.food, new Set());
       by.get(item.food).add(item.was);
     }
@@ -1199,17 +1256,18 @@ function renderSession(week) {
       : "Nothing left out for allergies. If you have one, make the plan again and pick it.");
 
   const daysWith = (test) => week.days.filter((day) => day.meals.some(test)).length;
+  // [words, days, the food it takes the place of]
   const loved = [
-    ...[...prefs.favorites].map((food) => [FOOD_LABELS[food], daysWith((meal) => meal.items.some((item) => item.food === food))]),
-    ...[...prefs.dishes].map(([key, ids]) => [BY_KEY.get(key).label, daysWith((meal) => ids.includes(meal.id))]),
+    ...[...prefs.favorites].map((food) => [lower(food), daysWith((meal) => meal.items.some((item) => item.food === food)), lovedPlace(food)]),
+    ...[...prefs.dishes].map(([key, ids]) => [lowerFirst(BY_KEY.get(key).label), daysWith((meal) => ids.includes(meal.id))]),
   ];
   if (loved.length || unplaced.length) {
-    row("Foods you love", cap(andList([...loved.map(([label]) => label), ...unplaced.map(([label]) => label)].map((label) => label.toLowerCase()))),
-      cap([...loved.map(([label, n]) => (n ? `${label.toLowerCase()} on ${plural(n, "day")}` : `${label.toLowerCase()} didn't fit this week`)),
-        ...unplaced.map(([label, reason]) => `${label.toLowerCase()}: ${reason.toLowerCase()}`)].join("; ")) + ". Each is marked ♥ below.");
+    row("Foods you love", cap(andList([...loved.map(([words]) => words), ...unplaced.map(([label]) => lowerFirst(label))])),
+      cap([...loved.map(([words, n, from]) => (n ? `${words} on ${plural(n, "day")}${from ? `, in place of ${lower(from)}` : ""}` : `${words} didn't fit this week`)),
+        ...unplaced.map(([label, reason]) => `${lowerFirst(label)}: ${lowerFirst(reason)}`)].join("; ")) + ". Each is marked ♥ below.");
   } else row("Foods you love", "None picked", "A varied week. Tap any food below and pick “I love” to see it more.");
 
-  if (prefs.dislikes.size || Object.keys(prefs.replace).length) {
+  if (prefs.dislikes.size || Object.entries(prefs.replace).some(([from, to]) => lovedPlace(to) !== from)) {
     const swaps = standIns(false);
     row("Foods you don't eat", prefs.dislikes.size ? cap([...prefs.dislikes].map(lower).join(", ")) : "None, with your swaps",
       `${prefs.dislikes.size ? "Left out of every meal. " : ""}${swaps.length ? `${cap(swaps.join("; "))}.` : "No stand-ins were needed."}`);
@@ -1392,7 +1450,8 @@ function renderWeek() {
   // What the list should cost: US average prices, rounded, and called an estimate (plan-cost.mjs, sources.md S-17).
   const { total, unpriced } = groceryCost(week.grocery);
   const listed = new Set(week.grocery.flatMap((group) => group.items.map((line) => line.food)));
-  const pantry = ["olive_oil", "brown_rice", "quinoa", "oats", "pasta", "peanut_butter", "almonds", "walnuts", "chia", "pumpkin_seeds"].filter((food) => listed.has(food));
+  const pantry = ["olive_oil", "brown_rice", "white_rice", "quinoa", "oats", "pasta", "white_pasta", "peanut_butter", "almonds", "walnuts", "cashews", "peanuts", "chia",
+    "pumpkin_seeds", "sunflower_seeds"].filter((food) => listed.has(food));
   $("costBox").replaceChildren(
     el("p", { class: "cost-n", text: `About $${weekDollars(total)}` }),
     el("p", { class: "cost-u", text: `for this week's list${others ? `, for all ${week.people} of you` : ""}: about $${dayDollars(total)} a day` }),
@@ -1464,7 +1523,7 @@ function showPlan() {
   const cook = COOK.find(([key]) => key === answers.cook);
   targets = { calories: plan.calories, proteinG: plan.proteinG, fibreG: plan.fibreG, satFatMaxG: plan.saturatedFatMaxG, sodiumMaxMg: plan.sodiumMaxMg,
     diet: planDiet(), maxMinutes: cook ? cook[2] : undefined, variety: answers.variety || "lots",
-    pattern: { breakfast: answers.meals.has("breakfast"), lunch: answers.meals.has("lunch"), dinner: answers.meals.has("dinner"), snacks: answers.snacks } };
+    pattern: answerPattern() };
   const gluten = leavesOutGluten(targets.diet);
   // The session's food answers become the week's food choices. Picks the other answers rule out are kept aside,
   // so the session notes can say why they're missing.
@@ -1472,10 +1531,15 @@ function showPlan() {
   const dislikes = picked(answers.dislikes, "avoid").filter((item) => item.ok);
   // Answers changed on the way back can, rarely, leave a slot short: the last don't-eat picks give way until it isn't.
   while (dislikes.length && shortSlots(targets.diet, { allergies: [...answers.allergies], dislikes: dislikes.flatMap((item) => item.foods) }).length) dislikes.pop();
-  prefs = { dislikes: new Set(dislikes.flatMap((item) => item.foods)), allergies: new Set(answers.allergies), replace: {},
-    favorites: new Set(loves.filter((item) => item.ok && item.kind !== "dish").flatMap((item) => item.foods)),
+  // A loved food the meals aren't written with goes in place of a similar one, in the order picked (the search
+  // already showed where each would go).
+  const lovedList = loves.filter((item) => item.ok && item.kind !== "dish").flatMap((item) => item.foods);
+  const placed = placeStandIns(lovedList, targets.diet, { favorites: lovedList, allergies: [...answers.allergies], dislikes: dislikes.flatMap((item) => item.foods), pattern: targets.pattern });
+  prefs = { dislikes: new Set(dislikes.flatMap((item) => item.foods)), allergies: new Set(answers.allergies), replace: placed.replace,
+    favorites: new Set(lovedList.filter((food) => !isStandIn(food) || Object.values(placed.replace).includes(food))),
     dishes: new Map(loves.filter((item) => item.ok && item.kind === "dish").map((item) => [item.key, item.meals])) };
-  unplaced = loves.filter((item) => !item.ok).map((item) => [item.label, item.why]);
+  unplaced = [...loves.filter((item) => !item.ok).map((item) => [item.label, item.why]),
+    ...placed.unplaced.map(([food, options]) => [FOOD_LABELS[food], `It ${noPlace(food, options, { diet: targets.diet, favorites: lovedList })}`])];
   // People added in the session count only if the visitor kept "Others too".
   if (answers.together !== "others") household.people.length = 0;
   picks = freshPicks();

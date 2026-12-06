@@ -25,6 +25,26 @@ export const PRICES = Object.freeze({
    "grams": 453.6
   }
  },
+ "steak": {
+  "perGram": 0.0305291,
+  "source": "BLS",
+  "detail": {
+   "series": "APU0000703613",
+   "month": "2026-10",
+   "price": 13.848,
+   "grams": 453.6
+  }
+ },
+ "pork": {
+  "perGram": 0.0099603,
+  "source": "BLS",
+  "detail": {
+   "series": "APU0000704212",
+   "month": "2026-10",
+   "price": 4.518,
+   "grams": 453.6
+  }
+ },
  "eggs": {
   "perGram": 0.0038667,
   "source": "BLS",
@@ -66,6 +86,16 @@ export const PRICES = Object.freeze({
    "grams": 453.6
   }
  },
+ "white_bread": {
+  "perGram": 0.0041027,
+  "source": "BLS",
+  "detail": {
+   "series": "APU0000702111",
+   "month": "2026-10",
+   "price": 1.861,
+   "grams": 453.6
+  }
+ },
  "brown_rice": {
   "perGram": 0.0024272,
   "source": "BLS",
@@ -74,6 +104,26 @@ export const PRICES = Object.freeze({
    "series": "APU0000701312",
    "month": "2026-10",
    "price": 1.101,
+   "grams": 453.6
+  }
+ },
+ "white_rice": {
+  "perGram": 0.0024272,
+  "source": "BLS",
+  "detail": {
+   "series": "APU0000701312",
+   "month": "2026-10",
+   "price": 1.101,
+   "grams": 453.6
+  }
+ },
+ "white_pasta": {
+  "perGram": 0.0030511,
+  "source": "BLS",
+  "detail": {
+   "series": "APU0000701322",
+   "month": "2026-10",
+   "price": 1.384,
    "grams": 453.6
   }
  },
@@ -176,12 +226,100 @@ export const PRICES = Object.freeze({
    "factor": 1.0618
   }
  },
+ "grapes": {
+  "perGram": 0.0054823,
+  "source": "ERS",
+  "detail": {
+   "item": "Grapes, Fresh",
+   "price2023": 2.248436594,
+   "yield": 0.96,
+   "index": "SEFK",
+   "factor": 1.0618
+  }
+ },
+ "pear": {
+  "perGram": 0.0049851,
+  "source": "ERS",
+  "detail": {
+   "item": "Pears, Fresh",
+   "price2023": 1.916739424,
+   "yield": 0.9,
+   "index": "SEFK",
+   "factor": 1.0618
+  }
+ },
+ "raspberries": {
+  "perGram": 0.019425,
+  "source": "ERS",
+  "detail": {
+   "item": "Raspberries, Fresh",
+   "price2023": 7.966754529,
+   "yield": 0.96,
+   "index": "SEFK",
+   "factor": 1.0618
+  }
+ },
+ "mango": {
+  "perGram": 0.004809,
+  "source": "ERS",
+  "detail": {
+   "item": "Mangoes, Fresh",
+   "price2023": 1.458675758,
+   "yield": 0.71,
+   "index": "SEFK",
+   "factor": 1.0618
+  }
+ },
+ "pineapple": {
+  "perGram": 0.0030679,
+  "source": "ERS",
+  "detail": {
+   "item": "Pineapple, Fresh",
+   "price2023": 0.668427034,
+   "yield": 0.51,
+   "index": "SEFK",
+   "factor": 1.0618
+  }
+ },
+ "peach": {
+  "perGram": 0.005991,
+  "source": "ERS",
+  "detail": {
+   "item": "Peaches, Fresh",
+   "price2023": 2.457099438,
+   "yield": 0.96,
+   "index": "SEFK",
+   "factor": 1.0618
+  }
+ },
  "black_beans": {
   "perGram": 0.0046904,
   "source": "ERS",
   "detail": {
    "item": "Black beans, Canned",
    "price2023": 1.306312699,
+   "yield": 0.65,
+   "index": "SEFM",
+   "factor": 1.0586
+  }
+ },
+ "pinto_beans": {
+  "perGram": 0.0043521,
+  "source": "ERS",
+  "detail": {
+   "item": "Pinto beans, Canned",
+   "price2023": 1.2121028,
+   "yield": 0.65,
+   "index": "SEFM",
+   "factor": 1.0586
+  }
+ },
+ "kidney_beans": {
+  "perGram": 0.0043084,
+  "source": "ERS",
+  "detail": {
+   "item": "Kidney beans, Canned",
+   "price2023": 1.199920223,
    "yield": 0.65,
    "index": "SEFM",
    "factor": 1.0586
@@ -353,6 +491,39 @@ export const PRICES = Object.freeze({
    "factor": 1.0835
   }
  },
+ "asparagus": {
+  "perGram": 0.015539,
+  "source": "ERS",
+  "detail": {
+   "item": "Asparagus, Fresh",
+   "price2023": 3.212453364,
+   "yield": 0.4938,
+   "index": "SEFL",
+   "factor": 1.0835
+  }
+ },
+ "brussels_sprouts": {
+  "perGram": 0.0068492,
+  "source": "ERS",
+  "detail": {
+   "item": "Brussels sprouts, Fresh",
+   "price2023": 3.039541765,
+   "yield": 1.06,
+   "index": "SEFL",
+   "factor": 1.0835
+  }
+ },
+ "peas": {
+  "perGram": 0.0057301,
+  "source": "ERS",
+  "detail": {
+   "item": "Green peas, Frozen",
+   "price2023": 2.191018173,
+   "yield": 0.8924,
+   "index": "SEFM",
+   "factor": 1.0586
+  }
+ },
  "turkey": {
   "perGram": 0.0135076,
   "source": "PP-NAP",
@@ -384,6 +555,50 @@ export const PRICES = Object.freeze({
    "per100g2017_18": 1.258852,
    "index": "SEFG",
    "factor": 1.3124
+  }
+ },
+ "shrimp": {
+  "perGram": 0.0260559,
+  "source": "PP-NAP",
+  "detail": {
+   "code": 26319110,
+   "description": "Shrimp, cooked, NS as to cooking method",
+   "per100g2017_18": 2.368521,
+   "index": "SEFG",
+   "factor": 1.3124
+  }
+ },
+ "cod": {
+  "perGram": 0.0203737,
+  "source": "PP-NAP",
+  "detail": {
+   "code": 26109110,
+   "description": "Cod, cooked, NS as to cooking method",
+   "per100g2017_18": 1.990167,
+   "index": "SEFG",
+   "factor": 1.3124
+  }
+ },
+ "tilapia": {
+  "perGram": 0.0131202,
+  "source": "PP-NAP",
+  "detail": {
+   "code": 26158000,
+   "description": "Tilapia, cooked, NS as to cooking method",
+   "per100g2017_18": 1.301613,
+   "index": "SEFG",
+   "factor": 1.3124
+  }
+ },
+ "chicken_thigh": {
+  "perGram": 0.0091982,
+  "source": "PP-NAP",
+  "detail": {
+   "code": 24152231,
+   "description": "Chicken thigh, baked, broiled, or roasted, skin not eaten, from raw",
+   "per100g2017_18": 0.844161,
+   "index": "SEFF",
+   "factor": 1.3718
   }
  },
  "chickpeas": {
@@ -452,6 +667,29 @@ export const PRICES = Object.freeze({
    "factor": 1.3502
   }
  },
+ "cashews": {
+  "perGram": 0.0338666,
+  "source": "PP-NAP",
+  "note": "priced as unroasted cashews, the only plain cashews PP-NAP lists",
+  "detail": {
+   "code": 42104050,
+   "description": "Cashews, unroasted",
+   "per100g2017_18": 2.508193,
+   "index": "SAF11",
+   "factor": 1.3502
+  }
+ },
+ "peanuts": {
+  "perGram": 0.0082484,
+  "source": "PP-NAP",
+  "detail": {
+   "code": 42111210,
+   "description": "Peanuts, dry roasted, unsalted",
+   "per100g2017_18": 0.610885,
+   "index": "SAF11",
+   "factor": 1.3502
+  }
+ },
  "chia": {
   "perGram": 0.0168939,
   "source": "PP-NAP",
@@ -470,6 +708,17 @@ export const PRICES = Object.freeze({
    "code": 43101150,
    "description": "Pumpkin seeds, unsalted",
    "per100g2017_18": 1.062699,
+   "index": "SAF11",
+   "factor": 1.3502
+  }
+ },
+ "sunflower_seeds": {
+  "perGram": 0.014531,
+  "source": "PP-NAP",
+  "detail": {
+   "code": 43102000,
+   "description": "Sunflower seeds, plain, unsalted",
+   "per100g2017_18": 1.076177,
    "index": "SAF11",
    "factor": 1.3502
   }
@@ -591,6 +840,17 @@ export const PRICES = Object.freeze({
    "code": 52215100,
    "description": "Tortilla, corn",
    "per100g2017_18": 0.192818,
+   "index": "SEFB",
+   "factor": 1.3929
+  }
+ },
+ "flour_tortilla": {
+  "perGram": 0.0064914,
+  "source": "PP-NAP",
+  "detail": {
+   "code": 52215200,
+   "description": "Tortilla, flour",
+   "per100g2017_18": 0.466047,
    "index": "SEFB",
    "factor": 1.3929
   }
