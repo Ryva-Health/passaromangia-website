@@ -28,6 +28,31 @@ const EXCLUDED = Object.freeze({
 });
 /** True when the diet leaves out gluten, so the page can say which foods to buy labeled gluten-free. */
 export const leavesOutGluten = (diet) => EXCLUDED[diet].includes("gluten");
+/**
+ * FDA's nine major food allergens (sources.md S-15), and the foods in this library that are or contain each one.
+ * A person's allergies take these foods out of every meal, every stand-in and the grocery list; nothing they tap
+ * can put one back. Packaged foods can hold an allergen depending on the brand, which this library can't know, so
+ * the page tells them to check those labels (`labelCheck`).
+ */
+export const ALLERGENS = Object.freeze({
+  milk: { label: "Milk", word: "milk", foods: ["greek_yogurt", "cottage_cheese", "milk", "cheddar", "mozzarella", "feta"] },
+  egg: { label: "Eggs", word: "egg", foods: ["eggs"] },
+  fish: { label: "Fish", word: "fish", foods: ["salmon", "tuna"] },
+  shellfish: { label: "Shellfish", word: "shellfish", foods: [] },
+  tree_nuts: { label: "Tree nuts", word: "tree nut", foods: ["almonds", "walnuts"] },
+  peanuts: { label: "Peanuts", word: "peanut", foods: ["peanut_butter"] },
+  wheat: { label: "Wheat", word: "wheat", foods: ["bread", "pasta", "wheat_tortilla"] },
+  soy: { label: "Soy", word: "soy", foods: ["tofu", "tempeh", "edamame", "soy_milk"] },
+  sesame: { label: "Sesame", word: "sesame", foods: ["hummus"] },
+});
+/** The foods a set of allergies rules out. */
+export const allergenFoods = (allergies) => new Set([...(allergies ?? [])].flatMap((key) => {
+  if (!ALLERGENS[key]) throw new Error(`unknown allergen ${key}`);
+  return ALLERGENS[key].foods;
+}));
+/** True for a food bought with an ingredient list, where a label declares allergens: anything but fresh produce, fresh meat and fish, and eggs. */
+export const labelCheck = (food) => FOODS[food].tags.includes("packaged") || !(["Produce", "Meat and fish"].includes(FOODS[food].aisle) || food === "eggs");
+
 /** Swaps the planner may make on its own. The Guidelines name fortified dairy alternatives as an option (S-05). */
 const SWAPS = Object.freeze({ milk: "soy_milk" });
 
@@ -36,95 +61,146 @@ const SWAPS = Object.freeze({ milk: "soy_milk" });
 // F = fixed (vegetables, fruit). O = optional topping, left out when the diet excludes it.
 // A fourth entry, "keep", marks a food the meal is built around: it is never replaced, so ruling it out drops the meal.
 // Square brackets in a name or instruction hold the words for the optional topping; they go when it goes.
-const m = (id, slot, name, how, ...items) => Object.freeze({ id, slot, name, how, items: Object.freeze(items) });
+// `mins` is about how long the meal takes to make, ours, assuming canned beans and lentils, and rice or quinoa
+// cooked ahead or bought ready-cooked. The page shows it and the cooking-time answer uses it.
+const m = (id, slot, mins, name, how, ...items) => Object.freeze({ id, slot, mins, name, how, items: Object.freeze(items) });
 export const MEALS = Object.freeze([
-  m("b-pb-oats", "breakfast", "Peanut butter banana oatmeal", "Cook the oats in the milk. Top with sliced banana and peanut butter.",
+  m("b-pb-oats", "breakfast", 10, "Peanut butter banana oatmeal", "Cook the oats in the milk. Top with sliced banana and peanut butter.",
     ["oats", 0.5, "E"], ["milk", 1, "P"], ["banana", 1, "F"], ["peanut_butter", 1, "E"]),
-  m("b-yogurt-bowl", "breakfast", "Greek yogurt bowl with blueberries and walnuts", "Stir the oats into the yogurt and top with the berries and walnuts.",
+  m("b-yogurt-bowl", "breakfast", 5, "Greek yogurt bowl with blueberries and walnuts", "Stir the oats into the yogurt and top with the berries and walnuts.",
     ["greek_yogurt", 1.5, "P"], ["blueberries", 1, "F"], ["walnuts", 0.5, "E"], ["oats", 0.25, "E"]),
-  m("b-egg-toast", "breakfast", "Eggs, avocado and tomato on toast", "Cook the eggs the way you like them. Serve on toast with the avocado and tomato.",
+  m("b-egg-toast", "breakfast", 10, "Eggs, avocado and tomato on toast", "Cook the eggs the way you like them. Serve on toast with the avocado and tomato.",
     ["eggs", 2, "P"], ["bread", 2, "E"], ["avocado", 0.25, "E"], ["tomato", 0.5, "F"]),
-  m("b-omelet", "breakfast", "Veggie omelet with potato and an orange", "Cook the spinach and pepper in the oil, add the beaten eggs[ and the cheese]. Serve with the potato and orange.",
+  m("b-omelet", "breakfast", 15, "Veggie omelet with potato and an orange", "Cook the spinach and pepper in the oil, add the beaten eggs[ and the cheese]. Serve with the potato and orange.",
     ["eggs", 3, "P"], ["spinach", 1, "F"], ["bell_pepper", 0.5, "F"], ["cheddar", 0.5, "O"], ["olive_oil", 1, "E"], ["potato", 0.5, "E"], ["orange", 1, "F"]),
-  m("b-tofu-scramble", "breakfast", "Tofu scramble on toast", "Crumble the tofu into a pan with the oil, spinach and pepper. Cook until hot and serve on toast.",
+  m("b-tofu-scramble", "breakfast", 15, "Tofu scramble on toast", "Crumble the tofu into a pan with the oil, spinach and pepper. Cook until hot and serve on toast.",
     ["tofu", 5, "P", "keep"], ["spinach", 1, "F"], ["bell_pepper", 0.5, "F"], ["olive_oil", 1, "E"], ["bread", 2, "E"]),
-  m("b-overnight-oats", "breakfast", "Overnight oats with chia, strawberries and almonds", "Mix the oats, milk and chia the night before. Top with strawberries and almonds.",
+  m("b-overnight-oats", "breakfast", 5, "Overnight oats with chia, strawberries and almonds", "Mix the oats, milk and chia the night before. Top with strawberries and almonds.",
     ["oats", 0.5, "E"], ["milk", 1, "P"], ["chia", 0.5, "E"], ["strawberries", 1, "F"], ["almonds", 0.5, "E"]),
-  m("b-cottage-fruit", "breakfast", "Cottage cheese with fruit and almonds", "Top the cottage cheese with the strawberries, banana and almonds.",
+  m("b-cottage-fruit", "breakfast", 5, "Cottage cheese with fruit and almonds", "Top the cottage cheese with the strawberries, banana and almonds.",
     ["cottage_cheese", 1, "P"], ["strawberries", 1, "F"], ["banana", 0.5, "F"], ["almonds", 0.5, "E"]),
-  m("b-quinoa-bowl", "breakfast", "Warm quinoa bowl with blueberries and walnuts", "Warm the quinoa with the milk. Top with blueberries and walnuts.",
+  m("b-quinoa-bowl", "breakfast", 5, "Warm quinoa bowl with blueberries and walnuts", "Warm the quinoa with the milk. Top with blueberries and walnuts.",
     ["quinoa", 1, "E"], ["milk", 0.5, "P"], ["blueberries", 0.5, "F"], ["walnuts", 0.5, "E"]),
-  m("b-bean-hash-eggs", "breakfast", "Sweet potato and black bean hash with eggs", "Cook the onion and pepper in the oil, add the diced sweet potato and beans, and top with the eggs.",
+  m("b-bean-hash-eggs", "breakfast", 20, "Sweet potato and black bean hash with eggs", "Cook the onion and pepper in the oil, add the diced sweet potato and beans, and top with the eggs.",
     ["sweet_potato", 1, "E"], ["black_beans", 0.5, "P"], ["eggs", 2, "P"], ["bell_pepper", 0.5, "F"], ["onion", 0.25, "F"], ["olive_oil", 1, "E"]),
-  m("b-tofu-hash", "breakfast", "Tofu, sweet potato and kale hash", "Cook the onion in the oil, add the tofu, diced sweet potato and kale, and cook until hot.",
+  m("b-tofu-hash", "breakfast", 20, "Tofu, sweet potato and kale hash", "Cook the onion in the oil, add the tofu, diced sweet potato and kale, and cook until hot.",
     ["tofu", 5, "P"], ["sweet_potato", 1, "E"], ["kale", 0.5, "F"], ["onion", 0.25, "F"], ["olive_oil", 1, "E"]),
-  m("b-bean-tacos", "breakfast", "Black bean and avocado breakfast tacos", "Warm the tortillas and beans. Fill with the beans, avocado and tomato.",
+  m("b-bean-tacos", "breakfast", 10, "Black bean and avocado breakfast tacos", "Warm the tortillas and beans. Fill with the beans, avocado and tomato.",
     ["corn_tortilla", 3, "E"], ["black_beans", 0.5, "P"], ["avocado", 0.25, "E"], ["tomato", 0.5, "F"]),
+  m("b-oat-seeds", "breakfast", 10, "Oatmeal with banana, chia and pumpkin seeds", "Cook the oats in water. Top with the sliced banana, chia and pumpkin seeds.",
+    ["oats", 0.5, "E"], ["banana", 1, "F"], ["chia", 0.5, "E"], ["pumpkin_seeds", 0.5, "E"]),
+  m("b-pb-toast", "breakfast", 5, "Peanut butter and banana toast", "Toast the bread. Spread with the peanut butter and top with the sliced banana.",
+    ["bread", 2, "E"], ["peanut_butter", 1.5, "E"], ["banana", 1, "F"]),
+  m("b-chickpea-hash", "breakfast", 20, "Chickpea, sweet potato and spinach hash", "Cook the onion in the oil, add the diced sweet potato and chickpeas, and stir in the spinach until it wilts.",
+    ["chickpeas", 0.75, "P"], ["sweet_potato", 1, "E"], ["spinach", 1, "F"], ["onion", 0.25, "F"], ["olive_oil", 1, "E"]),
+  m("b-smoothie", "breakfast", 5, "Strawberry banana smoothie", "Blend everything until smooth.",
+    ["greek_yogurt", 1, "P"], ["milk", 1, "P"], ["banana", 1, "F"], ["strawberries", 1, "F"], ["oats", 0.25, "E"]),
+  m("b-pb-smoothie", "breakfast", 5, "Peanut butter banana smoothie", "Blend everything until smooth.",
+    ["milk", 1.5, "P"], ["banana", 1, "F"], ["peanut_butter", 1, "E", "keep"], ["oats", 0.25, "E"]),
+  m("b-shakshuka", "breakfast", 20, "Shakshuka: eggs cooked in tomatoes, with toast", "Cook the onion and pepper in the oil, add the tomatoes and simmer, then crack in the eggs, cover and cook until set. Toast on the side.",
+    ["eggs", 2, "P"], ["canned_tomatoes", 1, "F"], ["bell_pepper", 0.5, "F"], ["onion", 0.25, "F"], ["olive_oil", 1, "E"], ["bread", 1, "E"]),
+  m("b-egg-burrito", "breakfast", 10, "Egg and black bean breakfast burrito", "Scramble the eggs. Warm the beans and wrap them in the tortilla with the eggs and tomato[ and cheese].",
+    ["wheat_tortilla", 1, "E"], ["eggs", 2, "P"], ["black_beans", 0.25, "P"], ["tomato", 0.5, "F"], ["cheddar", 0.5, "O"]),
 
-  m("l-chicken-rice", "lunch", "Chicken, brown rice and broccoli bowl", "Serve the chicken over the rice and broccoli. Drizzle with the oil.",
+  m("l-chicken-rice", "lunch", 20, "Chicken, brown rice and broccoli bowl", "Serve the chicken over the rice and broccoli. Drizzle with the oil.",
     ["chicken", 4, "P"], ["brown_rice", 1, "E"], ["broccoli", 1, "F"], ["olive_oil", 1, "E"]),
-  m("l-tuna-sandwich", "lunch", "Tuna and cucumber sandwich with an apple", "Mix the tuna with the oil. Make a sandwich with the cucumber and tomato. Apple on the side.",
+  m("l-tuna-sandwich", "lunch", 5, "Tuna and cucumber sandwich with an apple", "Mix the tuna with the oil. Make a sandwich with the cucumber and tomato. Apple on the side.",
     ["tuna", 4, "P"], ["bread", 2, "E"], ["olive_oil", 1, "E"], ["cucumber", 0.5, "F"], ["tomato", 0.5, "F"], ["apple", 1, "F"]),
-  m("l-burrito-bowl", "lunch", "Turkey and black bean burrito bowl", "Brown the turkey. Serve over the rice with the beans, pepper, tomato and avocado.",
+  m("l-burrito-bowl", "lunch", 20, "Turkey and black bean burrito bowl", "Brown the turkey. Serve over the rice with the beans, pepper, tomato and avocado.",
     ["turkey", 3, "P"], ["black_beans", 0.5, "P"], ["brown_rice", 0.75, "E"], ["bell_pepper", 0.5, "F"], ["tomato", 0.5, "F"], ["avocado", 0.25, "E"]),
-  m("l-lentil-quinoa", "lunch", "Lentil and quinoa salad[ with feta]", "Toss everything together with the oil.",
+  m("l-lentil-quinoa", "lunch", 10, "Lentil and quinoa salad[ with feta]", "Toss everything together with the oil.",
     ["lentils", 1, "P"], ["quinoa", 0.75, "E"], ["cucumber", 0.5, "F"], ["tomato", 0.5, "F"], ["feta", 1, "O"], ["olive_oil", 2, "E"]),
-  m("l-chickpea-wrap", "lunch", "Chickpea and hummus wrap", "Spread the hummus on the tortilla. Fill with the chickpeas, spinach and carrots.",
+  m("l-chickpea-wrap", "lunch", 5, "Chickpea and hummus wrap", "Spread the hummus on the tortilla. Fill with the chickpeas, spinach and carrots.",
     ["wheat_tortilla", 1, "E"], ["hummus", 3, "E"], ["chickpeas", 0.75, "P"], ["spinach", 1, "F"], ["carrots", 0.5, "F"]),
-  m("l-salmon-quinoa", "lunch", "Salmon and quinoa salad", "Flake the salmon over the quinoa, spinach and tomato. Drizzle with the oil.",
+  m("l-salmon-quinoa", "lunch", 20, "Salmon and quinoa salad", "Flake the salmon over the quinoa, spinach and tomato. Drizzle with the oil.",
     ["salmon", 4, "P"], ["quinoa", 0.75, "E"], ["spinach", 2, "F"], ["tomato", 0.5, "F"], ["olive_oil", 1, "E"]),
-  m("l-greek-chicken", "lunch", "Chicken Greek salad with chickpeas", "Toss the romaine, cucumber, tomato and chickpeas with the oil. Top with the chicken[ and feta].",
+  m("l-greek-chicken", "lunch", 20, "Chicken Greek salad with chickpeas", "Toss the romaine, cucumber, tomato and chickpeas with the oil. Top with the chicken[ and feta].",
     ["chicken", 4, "P"], ["romaine", 2, "F"], ["cucumber", 0.5, "F"], ["tomato", 0.5, "F"], ["chickpeas", 0.5, "E"], ["feta", 1, "O"], ["olive_oil", 2, "E"]),
-  m("l-lentil-toast", "lunch", "Lentils with tomatoes and spinach, and toast", "Cook the onion in the oil, add the lentils, tomatoes and spinach, and simmer. Toast on the side.",
+  m("l-lentil-toast", "lunch", 15, "Lentils with tomatoes and spinach, and toast", "Cook the onion in the oil, add the lentils, tomatoes and spinach, and simmer. Toast on the side.",
     ["lentils", 1, "P"], ["canned_tomatoes", 0.5, "F"], ["spinach", 2, "F"], ["onion", 0.25, "F"], ["olive_oil", 1, "E"], ["bread", 1, "E"]),
-  m("l-bean-sweet-potato", "lunch", "Black bean and sweet potato bowl", "Serve the beans and diced sweet potato over the quinoa and spinach. Top with the avocado.",
+  m("l-bean-sweet-potato", "lunch", 15, "Black bean and sweet potato bowl", "Serve the beans and diced sweet potato over the quinoa and spinach. Top with the avocado.",
     ["black_beans", 1, "P"], ["sweet_potato", 1, "E"], ["quinoa", 0.5, "E"], ["avocado", 0.25, "E"], ["spinach", 1, "F"]),
-  m("l-tempeh-kale", "lunch", "Tempeh, quinoa and kale bowl", "Brown the tempeh. Serve over the quinoa and kale, with the oil over the top.",
+  m("l-tempeh-kale", "lunch", 15, "Tempeh, quinoa and kale bowl", "Brown the tempeh. Serve over the quinoa and kale, with the oil over the top.",
     ["tempeh", 4, "P"], ["quinoa", 0.75, "E"], ["kale", 1, "F"], ["olive_oil", 1, "E"]),
-  m("l-edamame-rice", "lunch", "Edamame and brown rice bowl", "Serve the edamame over the rice with the carrots, cucumber, avocado and pumpkin seeds.",
+  m("l-edamame-rice", "lunch", 10, "Edamame and brown rice bowl", "Serve the edamame over the rice with the carrots, cucumber, avocado and pumpkin seeds.",
     ["edamame", 1, "P"], ["brown_rice", 0.75, "E"], ["carrots", 0.5, "F"], ["cucumber", 0.5, "F"], ["avocado", 0.25, "E"], ["pumpkin_seeds", 0.5, "E"]),
-  m("l-chickpea-rice", "lunch", "Chickpea, brown rice and cucumber salad", "Toss everything together with the oil.",
+  m("l-chickpea-rice", "lunch", 10, "Chickpea, brown rice and cucumber salad", "Toss everything together with the oil.",
     ["chickpeas", 1, "P"], ["brown_rice", 0.5, "E"], ["cucumber", 0.5, "F"], ["tomato", 0.5, "F"], ["pumpkin_seeds", 0.5, "E"], ["olive_oil", 2, "E"]),
-  m("l-turkey-wrap", "lunch", "Turkey and hummus wrap with an apple", "Brown the turkey. Spread the hummus on the tortilla and fill with the turkey, romaine and tomato.",
+  m("l-turkey-wrap", "lunch", 15, "Turkey and hummus wrap with an apple", "Brown the turkey. Spread the hummus on the tortilla and fill with the turkey, romaine and tomato.",
     ["turkey", 3, "P"], ["wheat_tortilla", 1, "E"], ["hummus", 2, "E"], ["romaine", 1, "F"], ["tomato", 0.5, "F"], ["apple", 1, "F"]),
+  m("l-salmon-bowl", "lunch", 20, "Salmon rice bowl, sushi-style", "Bake or pan-cook the salmon. Serve over the rice with the cucumber, carrots and avocado.",
+    ["salmon", 4, "P"], ["brown_rice", 0.75, "E"], ["cucumber", 0.5, "F"], ["carrots", 0.5, "F"], ["avocado", 0.25, "E"]),
+  m("l-peanut-noodles", "lunch", 15, "Peanut noodles with edamame", "Cook the pasta. Thin the peanut butter with a little warm water, then toss it with the pasta, edamame, carrots and cucumber.",
+    ["pasta", 1, "E"], ["peanut_butter", 1.5, "E", "keep"], ["edamame", 0.75, "P"], ["carrots", 0.5, "F"], ["cucumber", 0.5, "F"]),
+  m("l-loaded-potato", "lunch", 15, "Loaded baked potato with black beans and broccoli", "Microwave or bake the potato. Split it and top with the warm beans and broccoli[, the yogurt and the cheese].",
+    ["potato", 1, "E"], ["black_beans", 0.5, "P"], ["broccoli", 1, "F"], ["greek_yogurt", 0.5, "O"], ["cheddar", 0.5, "O"]),
+  m("l-chickpea-sandwich", "lunch", 10, "Smashed chickpea sandwich", "Mash the chickpeas with the oil. Make a sandwich with the romaine and tomato.",
+    ["chickpeas", 0.75, "P"], ["olive_oil", 1, "E"], ["bread", 2, "E"], ["romaine", 1, "F"], ["tomato", 0.5, "F"]),
+  m("l-bean-rice-bowl", "lunch", 10, "Black bean, rice and avocado bowl", "Warm the beans and rice. Top with the pepper, tomato, romaine and avocado.",
+    ["black_beans", 1, "P"], ["brown_rice", 0.75, "E"], ["bell_pepper", 0.5, "F"], ["tomato", 0.5, "F"], ["romaine", 1, "F"], ["avocado", 0.25, "E"]),
+  m("l-lentil-soup", "lunch", 35, "Lentil and vegetable soup with toast", "Cook the onion and carrots in the oil, add the lentils, tomatoes and water to cover, and simmer. Stir in the spinach. Toast on the side.",
+    ["lentils", 1, "P"], ["canned_tomatoes", 0.5, "F"], ["carrots", 0.5, "F"], ["onion", 0.25, "F"], ["spinach", 1, "F"], ["olive_oil", 1, "E"], ["bread", 1, "E"]),
 
-  m("d-salmon-sweet-potato", "dinner", "Salmon with sweet potato and green beans", "Bake or pan-cook the salmon. Serve with the sweet potato and the green beans, tossed in the oil.",
+  m("d-salmon-sweet-potato", "dinner", 25, "Salmon with sweet potato and green beans", "Bake or pan-cook the salmon. Serve with the sweet potato and the green beans, tossed in the oil.",
     ["salmon", 5, "P"], ["sweet_potato", 1.5, "E"], ["green_beans", 1, "F"], ["olive_oil", 1, "E"]),
-  m("d-chicken-pasta", "dinner", "Chicken pasta with tomato sauce and spinach", "Warm the sauce with the spinach and oil. Toss with the pasta and chicken[, and top with the mozzarella].",
+  m("d-chicken-pasta", "dinner", 25, "Chicken pasta with tomato sauce and spinach", "Warm the sauce with the spinach and oil. Toss with the pasta and chicken[, and top with the mozzarella].",
     ["chicken", 4, "P"], ["pasta", 1.5, "E"], ["tomato_sauce", 0.5, "F"], ["spinach", 2, "F"], ["mozzarella", 1, "O"], ["olive_oil", 1, "E"]),
-  m("d-beef-potato", "dinner", "Lean beef with baked potato and broccoli", "Brown the beef, or shape it into a patty. Serve with the potato and broccoli, with the oil over the top.",
+  m("d-beef-potato", "dinner", 20, "Lean beef with baked potato and broccoli", "Brown the beef, or shape it into a patty. Serve with the potato and broccoli, with the oil over the top.",
     ["beef", 4, "P"], ["potato", 1, "E"], ["broccoli", 1, "F"], ["olive_oil", 1, "E"]),
-  m("d-turkey-chili", "dinner", "Turkey and black bean chili with rice", "Cook the onion and pepper in the oil, brown the turkey, add the beans and tomatoes, and simmer. Serve over the rice.",
+  m("d-turkey-chili", "dinner", 30, "Turkey and black bean chili with rice", "Cook the onion and pepper in the oil, brown the turkey, add the beans and tomatoes, and simmer. Serve over the rice.",
     ["turkey", 3, "P"], ["black_beans", 0.5, "P"], ["canned_tomatoes", 1, "F"], ["bell_pepper", 0.5, "F"], ["onion", 0.25, "F"], ["brown_rice", 0.75, "E"], ["olive_oil", 1, "E"]),
-  m("d-chicken-quinoa", "dinner", "Chicken with quinoa, zucchini and peppers", "Cook the zucchini and pepper in the oil. Serve with the chicken over the quinoa.",
+  m("d-chicken-quinoa", "dinner", 25, "Chicken with quinoa, zucchini and peppers", "Cook the zucchini and pepper in the oil. Serve with the chicken over the quinoa.",
     ["chicken", 5, "P"], ["quinoa", 1, "E"], ["zucchini", 1, "F"], ["bell_pepper", 0.5, "F"], ["olive_oil", 2, "E"]),
-  m("d-tofu-stir-fry", "dinner", "Tofu and vegetable stir-fry with brown rice", "Cook the tofu until golden, add the vegetables and the oil, and serve over the rice.",
+  m("d-tofu-stir-fry", "dinner", 25, "Tofu and vegetable stir-fry with brown rice", "Cook the tofu until golden, add the vegetables and the oil, and serve over the rice.",
     ["tofu", 6, "P"], ["brown_rice", 0.75, "E"], ["broccoli", 1, "F"], ["mushrooms", 1, "F"], ["bell_pepper", 0.5, "F"], ["olive_oil", 1, "E"]),
-  m("d-lentil-pasta", "dinner", "Whole-wheat pasta with lentils and tomato sauce", "Warm the lentils in the sauce with the spinach and oil. Toss with the pasta.",
+  m("d-lentil-pasta", "dinner", 20, "Whole-wheat pasta with lentils and tomato sauce", "Warm the lentils in the sauce with the spinach and oil. Toss with the pasta.",
     ["pasta", 1.5, "E"], ["lentils", 0.75, "P"], ["tomato_sauce", 0.75, "F"], ["spinach", 2, "F"], ["olive_oil", 1, "E"]),
-  m("d-chickpea-rice", "dinner", "Chickpeas with tomatoes and spinach over rice", "Cook the onion in the oil, add the chickpeas, tomatoes and spinach, and simmer. Serve over the rice.",
+  m("d-chickpea-rice", "dinner", 20, "Chickpeas with tomatoes and spinach over rice", "Cook the onion in the oil, add the chickpeas, tomatoes and spinach, and simmer. Serve over the rice.",
     ["chickpeas", 1, "P"], ["canned_tomatoes", 0.75, "F"], ["spinach", 2, "F"], ["onion", 0.25, "F"], ["olive_oil", 1, "E"], ["brown_rice", 0.75, "E"]),
-  m("d-bean-tacos", "dinner", "Black bean tacos", "Warm the tortillas and beans. Fill with the beans, avocado, tomato and romaine[, and top with the cheese].",
+  m("d-bean-tacos", "dinner", 10, "Black bean tacos", "Warm the tortillas and beans. Fill with the beans, avocado, tomato and romaine[, and top with the cheese].",
     ["corn_tortilla", 3, "E"], ["black_beans", 1, "P"], ["avocado", 0.25, "E"], ["tomato", 0.5, "F"], ["romaine", 1, "F"], ["cheddar", 1, "O"]),
-  m("d-tempeh-cauliflower", "dinner", "Tempeh with quinoa and cauliflower", "Brown the tempeh. Serve with the quinoa and the cauliflower, tossed in the oil.",
+  m("d-tempeh-cauliflower", "dinner", 20, "Tempeh with quinoa and cauliflower", "Brown the tempeh. Serve with the quinoa and the cauliflower, tossed in the oil.",
     ["tempeh", 5, "P"], ["quinoa", 0.75, "E"], ["cauliflower", 1, "F"], ["olive_oil", 2, "E"]),
-  m("d-egg-hash", "dinner", "Egg and potato hash with spinach", "Cook the onion and pepper in the oil, add the diced potato and spinach, then the eggs[ and cheese].",
+  m("d-egg-hash", "dinner", 20, "Egg and potato hash with spinach", "Cook the onion and pepper in the oil, add the diced potato and spinach, then the eggs[ and cheese].",
     ["eggs", 3, "P"], ["potato", 1, "E"], ["spinach", 2, "F"], ["onion", 0.25, "F"], ["bell_pepper", 0.5, "F"], ["olive_oil", 1, "E"], ["cheddar", 0.5, "O"]),
-  m("d-tofu-sweet-potato", "dinner", "Tofu with sweet potato and green beans", "Cook the tofu until golden. Serve with the sweet potato and the green beans, tossed in the oil.",
+  m("d-tofu-sweet-potato", "dinner", 25, "Tofu with sweet potato and green beans", "Cook the tofu until golden. Serve with the sweet potato and the green beans, tossed in the oil.",
     ["tofu", 7, "P"], ["sweet_potato", 1.5, "E"], ["green_beans", 1, "F"], ["olive_oil", 2, "E"]),
+  m("d-chicken-tacos", "dinner", 20, "Chicken tacos", "Cook the chicken through and slice it. Warm the tortillas and fill them with the chicken, romaine, tomato and avocado[, and top with the cheese].",
+    ["corn_tortilla", 3, "E"], ["chicken", 3, "P"], ["romaine", 1, "F"], ["tomato", 0.5, "F"], ["avocado", 0.25, "E"], ["cheddar", 0.5, "O"]),
+  m("d-tortilla-pizza", "dinner", 15, "Veggie tortilla pizza with a spinach salad", "Spread the sauce on the tortillas, top with the mozzarella, pepper and mushrooms, and bake at 425°F for 8 to 10 minutes. Serve with the spinach.",
+    ["wheat_tortilla", 2, "E"], ["tomato_sauce", 0.25, "F"], ["mozzarella", 2, "P"], ["bell_pepper", 0.5, "F"], ["mushrooms", 0.5, "F"], ["spinach", 2, "F"]),
+  m("d-chicken-stir-fry", "dinner", 20, "Chicken and vegetable stir-fry with brown rice", "Cook the chicken in the oil until done, add the broccoli, pepper and carrots, and cook until tender. Serve over the rice.",
+    ["chicken", 4, "P"], ["brown_rice", 0.75, "E"], ["broccoli", 1, "F"], ["bell_pepper", 0.5, "F"], ["carrots", 0.5, "F"], ["olive_oil", 1, "E"]),
+  m("d-turkey-burger", "dinner", 25, "Turkey burger in a lettuce wrap, with sweet potato wedges", "Shape the turkey into a patty and cook it through. Wrap it in the romaine with the tomato. Toss the sweet potato wedges in the oil and roast or air-fry until soft.",
+    ["turkey", 4, "P"], ["romaine", 1, "F"], ["tomato", 0.5, "F"], ["sweet_potato", 1, "E"], ["olive_oil", 1, "E"]),
+  m("d-fried-rice", "dinner", 15, "Veggie egg fried rice", "Cook the onion, carrots and pepper in the oil and add the rice. Push it aside, scramble the eggs in the pan, then stir everything together.",
+    ["brown_rice", 1, "E"], ["eggs", 3, "P"], ["carrots", 0.5, "F"], ["bell_pepper", 0.5, "F"], ["onion", 0.25, "F"], ["olive_oil", 1, "E"]),
+  m("d-lentil-curry", "dinner", 25, "Lentil and spinach curry with brown rice", "Cook the onion in the oil with curry powder, add the lentils and tomatoes and simmer, then stir in the spinach. Serve over the rice.",
+    ["lentils", 1, "P"], ["canned_tomatoes", 0.75, "F"], ["spinach", 2, "F"], ["onion", 0.25, "F"], ["olive_oil", 1, "E"], ["brown_rice", 0.75, "E"]),
+  m("d-chickpea-stew", "dinner", 35, "Chickpea, sweet potato and kale stew", "Cook the onion in the oil, add the diced sweet potato, chickpeas and tomatoes with a little water, and simmer until soft. Stir in the kale.",
+    ["chickpeas", 1, "P"], ["sweet_potato", 1, "E"], ["kale", 1, "F"], ["canned_tomatoes", 0.75, "F"], ["onion", 0.25, "F"], ["olive_oil", 1, "E"]),
+  m("d-beef-broccoli", "dinner", 20, "Beef and broccoli with brown rice", "Brown the beef with the onion in the oil, add the broccoli and cook until tender. Serve over the rice.",
+    ["beef", 4, "P"], ["broccoli", 1.5, "F"], ["onion", 0.25, "F"], ["olive_oil", 1, "E"], ["brown_rice", 0.75, "E"]),
+  m("d-sheet-pan-salmon", "dinner", 35, "Sheet-pan salmon with potatoes and broccoli", "Toss the diced potato and broccoli in the oil and roast at 425°F for 15 minutes. Add the salmon and roast 12 to 15 minutes more.",
+    ["salmon", 5, "P"], ["potato", 1, "E"], ["broccoli", 1, "F"], ["olive_oil", 2, "E"]),
+  m("d-turkey-meatballs", "dinner", 40, "Turkey meatballs with whole-wheat pasta and zucchini", "Shape the turkey into small balls and bake at 400°F for about 18 minutes, until cooked through. Warm the sauce with the zucchini and the oil, and toss with the pasta and meatballs.",
+    ["turkey", 4, "P"], ["pasta", 1.25, "E"], ["tomato_sauce", 0.5, "F"], ["zucchini", 1, "F"], ["olive_oil", 1, "E"]),
 
-  m("s-apple-pb", "snack", "Apple with peanut butter", "", ["apple", 1, "F"], ["peanut_butter", 1, "E"]),
-  m("s-yogurt-berries", "snack", "Greek yogurt with strawberries", "", ["greek_yogurt", 1, "P"], ["strawberries", 1, "F"]),
-  m("s-almonds-orange", "snack", "Almonds and an orange", "", ["almonds", 1, "E"], ["orange", 1, "F"]),
-  m("s-hummus-veg", "snack", "Hummus with carrots and cucumber", "", ["hummus", 4, "E"], ["carrots", 1, "F"], ["cucumber", 0.5, "F"]),
-  m("s-cottage-berries", "snack", "Cottage cheese with blueberries", "", ["cottage_cheese", 0.5, "P"], ["blueberries", 0.5, "F"]),
-  m("s-eggs-cucumber", "snack", "Hard-boiled eggs with cucumber", "", ["eggs", 2, "P"], ["cucumber", 1, "F"]),
-  m("s-edamame", "snack", "Edamame", "", ["edamame", 1, "P", "keep"]),
-  m("s-banana-walnuts", "snack", "Banana with walnuts", "", ["banana", 1, "F"], ["walnuts", 0.5, "E"]),
-  m("s-cheddar-apple", "snack", "Cheddar and an apple", "", ["cheddar", 1, "E"], ["apple", 1, "F"]),
-  m("s-seeds-berries", "snack", "Pumpkin seeds and strawberries", "", ["pumpkin_seeds", 1, "E"], ["strawberries", 1, "F"]),
-  m("s-tuna-cucumber", "snack", "Tuna on cucumber slices", "", ["tuna", 3, "P"], ["cucumber", 1, "F", "keep"], ["olive_oil", 1, "E"]),
-  m("s-soy-toast", "snack", "Peanut butter toast with soy milk", "", ["soy_milk", 1, "P"], ["bread", 1, "E"], ["peanut_butter", 0.5, "E"]),
+  m("s-apple-pb", "snack", 2, "Apple with peanut butter", "", ["apple", 1, "F"], ["peanut_butter", 1, "E"]),
+  m("s-yogurt-berries", "snack", 2, "Greek yogurt with strawberries", "", ["greek_yogurt", 1, "P"], ["strawberries", 1, "F"]),
+  m("s-almonds-orange", "snack", 2, "Almonds and an orange", "", ["almonds", 1, "E"], ["orange", 1, "F"]),
+  m("s-hummus-veg", "snack", 5, "Hummus with carrots and cucumber", "", ["hummus", 4, "E"], ["carrots", 1, "F"], ["cucumber", 0.5, "F"]),
+  m("s-cottage-berries", "snack", 2, "Cottage cheese with blueberries", "", ["cottage_cheese", 0.5, "P"], ["blueberries", 0.5, "F"]),
+  m("s-eggs-cucumber", "snack", 15, "Hard-boiled eggs with cucumber", "", ["eggs", 2, "P"], ["cucumber", 1, "F"]),
+  m("s-edamame", "snack", 5, "Edamame", "", ["edamame", 1, "P", "keep"]),
+  m("s-banana-walnuts", "snack", 2, "Banana with walnuts", "", ["banana", 1, "F"], ["walnuts", 0.5, "E"]),
+  m("s-cheddar-apple", "snack", 2, "Cheddar and an apple", "", ["cheddar", 1, "E"], ["apple", 1, "F"]),
+  m("s-seeds-berries", "snack", 2, "Pumpkin seeds and strawberries", "", ["pumpkin_seeds", 1, "E"], ["strawberries", 1, "F"]),
+  m("s-tuna-cucumber", "snack", 5, "Tuna on cucumber slices", "", ["tuna", 3, "P"], ["cucumber", 1, "F", "keep"], ["olive_oil", 1, "E"]),
+  m("s-soy-toast", "snack", 5, "Peanut butter toast with soy milk", "", ["soy_milk", 1, "P"], ["bread", 1, "E"], ["peanut_butter", 0.5, "E"]),
+  m("s-avocado-toast", "snack", 5, "Avocado toast", "", ["bread", 1, "E"], ["avocado", 0.25, "E"], ["tomato", 0.5, "F"]),
+  m("s-roasted-chickpeas", "snack", 30, "Crunchy roasted chickpeas", "Toss the chickpeas in the oil and roast at 400°F for about 25 minutes, until crisp.", ["chickpeas", 0.5, "P", "keep"], ["olive_oil", 1, "E"]),
+  m("s-pb-smoothie", "snack", 5, "Peanut butter banana smoothie", "", ["milk", 1, "P"], ["banana", 1, "F"], ["peanut_butter", 1, "E", "keep"]),
 ]);
 const MEAL_BY_ID = new Map(MEALS.map((meal) => [meal.id, meal]));
 
@@ -250,18 +326,29 @@ export const FOOD_LABELS = Object.freeze({
   blueberries: "Blueberries", strawberries: "Strawberries",
 });
 
-const NO_PREFS = Object.freeze({ dislikes: new Set(), favorites: new Set(), replace: Object.freeze({}) });
-/** Checks a person's food choices and puts them in the shape the planner uses. */
+const NO_PREFS = Object.freeze({ dislikes: new Set(), favorites: new Set(), favoriteMeals: new Set(), allergies: new Set(),
+  out: new Set(), replace: Object.freeze({}) });
+/**
+ * Checks a person's food choices and puts them in the shape the planner uses. `out` is every food they can't have:
+ * the foods they don't eat and the foods their allergies rule out. An allergy always wins: a food it rules out is
+ * dropped from the favourites and can't be a replacement.
+ */
 function readPrefs(prefs) {
   if (!prefs) return NO_PREFS;
-  if (prefs.dislikes instanceof Set && prefs.favorites instanceof Set) return prefs;
+  if (prefs.out instanceof Set) return prefs;
   const known = (food) => { if (!FOODS[food]) throw new Error(`unknown food ${food}`); return food; };
+  const allergies = new Set(prefs.allergies ?? []);
+  const banned = allergenFoods(allergies);
+  const dislikes = new Set([...(prefs.dislikes ?? [])].map(known));
   const replace = {};
   for (const [from, to] of Object.entries(prefs.replace ?? {})) {
     if (GROUP_OF.get(known(from)) !== GROUP_OF.get(known(to)) || from === to || !GROUP_OF.has(from)) throw new Error(`${to} can't stand in for ${from}`);
-    replace[from] = to;
+    if (!banned.has(to)) replace[from] = to;
   }
-  return { dislikes: new Set([...(prefs.dislikes ?? [])].map(known)), favorites: new Set([...(prefs.favorites ?? [])].map(known)), replace };
+  const favoriteMeals = new Set([...(prefs.favoriteMeals ?? [])].map((id) => { if (!MEAL_BY_ID.has(id)) throw new Error(`unknown meal ${id}`); return id; }));
+  return { dislikes, allergies, replace, favoriteMeals,
+    favorites: new Set([...(prefs.favorites ?? [])].map(known).filter((food) => !banned.has(food) && !dislikes.has(food))),
+    out: new Set([...dislikes, ...banned]) };
 }
 
 /**
@@ -281,9 +368,9 @@ function mealFor(meal, diet, prefs = NO_PREFS) {
   const items = [];
   for (const line of staged) {
     const wanted = prefs.replace[line.food];
-    if (!prefs.dislikes.has(line.food) && wanted === undefined) { items.push({ food: line.food, units: line.units, role: line.role }); continue; }
+    if (!prefs.out.has(line.food) && wanted === undefined) { items.push({ food: line.food, units: line.units, role: line.role }); continue; }
     const group = line.keep ? null : GROUP_OF.get(line.food);
-    const fits = (food) => food !== line.food && allowed(food, diet) && !prefs.dislikes.has(food) && prefs.replace[food] === undefined && !taken.has(food);
+    const fits = (food) => food !== line.food && allowed(food, diet) && !prefs.out.has(food) && prefs.replace[food] === undefined && !taken.has(food);
     const to = group ? (wanted !== undefined && fits(wanted) ? wanted : group.foods.find(fits)) : undefined;
     if (!to) {
       if (line.role === "O") { toppingKept = false; taken.delete(line.food); continue; }
@@ -295,20 +382,20 @@ function mealFor(meal, diet, prefs = NO_PREFS) {
     const earlier = swapped.find((swap) => swap.to === line.food);
     if (earlier) earlier.to = to; else swapped.push({ from: line.food, to });
   }
-  return { id: meal.id, slot: meal.slot, name: reword(meal.name, swapped, toppingKept), how: reword(meal.how, swapped, toppingKept), items };
+  return { id: meal.id, slot: meal.slot, mins: meal.mins, name: reword(meal.name, swapped, toppingKept), how: reword(meal.how, swapped, toppingKept), items };
 }
 
 /** The foods a person could pick to stand in for `food` on this diet, in the planner's order. */
 export function substitutesFor(food, diet = "none", prefs) {
-  const { dislikes, replace } = readPrefs(prefs), group = GROUP_OF.get(food);
+  const { out, replace } = readPrefs(prefs), group = GROUP_OF.get(food);
   if (!group) return [];
-  return group.foods.filter((other) => other !== food && allowed(other, diet) && !dislikes.has(other) && replace[other] === undefined);
+  return group.foods.filter((other) => other !== food && allowed(other, diet) && !out.has(other) && replace[other] === undefined);
 }
 
-/** Every food the meals use that this diet allows, for the page's list of foods to rule out or ask for more of. */
-export function foodsOnDiet(diet = "none") {
-  const used = new Set();
-  for (const meal of MEALS) { const made = mealFor(meal, diet); if (made) for (const item of made.items) used.add(item.food); }
+/** Every food the meals use that this diet (and these allergies) allow, for the page's lists of foods to love or rule out. */
+export function foodsOnDiet(diet = "none", allergies) {
+  const used = new Set(), p = allergies ? readPrefs({ allergies }) : NO_PREFS;
+  for (const meal of MEALS) { const made = mealFor(meal, diet, p); if (made) for (const item of made.items) used.add(item.food); }
   return Object.keys(FOODS).filter((food) => used.has(food));
 }
 
@@ -334,6 +421,8 @@ const reachableProteinShare = (meal) => {
 
 /** One to three snacks, by how many calories the day has to hold (ours). */
 export const snackCount = (calories) => (calories < 1700 ? 1 : calories < 2700 ? 2 : 3);
+/** The most snacks a day gets, whatever else asks for more (ours). */
+export const MAX_SNACKS = 4;
 
 /** The fewest meals a slot needs for a week to be worth showing: enough that a day never repeats one (ours). */
 export const MIN_OPTIONS = Object.freeze({ breakfast: 2, lunch: 2, dinner: 2, snack: 3 });
@@ -344,13 +433,44 @@ export function shortSlots(diet, prefs) {
 }
 
 /**
- * The week's meals before any swap: seven days, each [breakfast, lunch, dinner, snack...] as meal ids.
- * A plain rotation with a different stride per slot, so the same pairings don't repeat. Meals holding a food
- * the person asked for more of get every other day.
+ * Which meals a person eats. Every main meal and snacks, unless they say otherwise. A skipped main meal becomes
+ * one more snack, so the day's food is spread over about as many times of day (ours).
  */
-export function defaultPicks({ calories, proteinG, diet, prefs }) {
-  const p = readPrefs(prefs);
-  const options = Object.fromEntries(SLOTS.map((slot) => [slot, mealOptions(diet, slot, p)]));
+export const MAIN_SLOTS = Object.freeze(["breakfast", "lunch", "dinner"]);
+function readPattern(pattern) {
+  const pat = { breakfast: true, lunch: true, dinner: true, snacks: true, ...(pattern ?? {}) };
+  const mains = MAIN_SLOTS.filter((slot) => pat[slot]);
+  if (!mains.length) throw new Error("a day needs at least one meal");
+  return { mains, snacks: Boolean(pat.snacks) };
+}
+/** How many snacks a day holds for this pattern. `extra` is what the planner adds when the meals can't hold the calories. */
+export function snacksFor(calories, pattern, extra = 0) {
+  const { mains, snacks } = readPattern(pattern);
+  return Math.min(MAX_SNACKS, (snacks ? snackCount(calories) + (MAIN_SLOTS.length - mains.length) : 0) + extra);
+}
+
+/**
+ * A cooking-time limit keeps the meals that take that long or less, as long as enough are left for a varied week;
+ * otherwise the quickest ones. Meals built on a favourite stay whatever their time.
+ */
+function withinTime(options, slot, maxMinutes, keep) {
+  if (!maxMinutes) return options;
+  const need = MIN_OPTIONS[slot] + 2;
+  const quick = options.filter((meal) => meal.mins <= maxMinutes || keep(meal));
+  if (quick.length >= need || quick.length === options.length) return quick;
+  const ids = new Set([...quick, ...[...options].sort((a, b) => a.mins - b.mins)].map((meal) => meal.id));
+  const chosen = new Set([...ids].slice(0, Math.max(need, quick.length)));
+  return options.filter((meal) => chosen.has(meal.id));
+}
+
+/** How much a meal holds of what the person asked for: each favourite food in it, and a favourite dish counts double. */
+const lovedScore = (p) => (meal) => meal.items.filter((item) => p.favorites.has(item.food)).length + (p.favoriteMeals.has(meal.id) ? 2 : 0);
+
+/** The meals each slot draws from for this person, in the order the rotation uses them. */
+function slotOptions({ calories, proteinG, diet, prefs, maxMinutes, snacks = 1 }) {
+  const p = readPrefs(prefs), score = lovedScore(p);
+  const options = Object.fromEntries(SLOTS.map((slot) => [slot, withinTime(mealOptions(diet, slot, p), slot, maxMinutes, (meal) => score(meal) > 0)]));
+  for (const slot of SLOTS) if (!options[slot].length) throw new Error(`no ${slot} can be made for this diet and these food choices`);
   const share = (proteinG * 4) / calories;
   // When protein is a large share of the calories, snacks built on a protein food go first.
   if (share >= HIGH_PROTEIN_SHARE) options.snack = [...options.snack.filter(hasProteinFood), ...options.snack.filter((s) => !hasProteinFood(s))];
@@ -360,45 +480,92 @@ export function defaultPicks({ calories, proteinG, diet, prefs }) {
     for (const slot of SLOTS) {
       const ranked = [...options[slot]].sort((x, y) => reachableProteinShare(y) - reachableProteinShare(x));
       const able = ranked.filter((meal) => reachableProteinShare(meal) >= share);
-      const keep = new Set((able.length >= 3 ? able : ranked.slice(0, 3)).map((meal) => meal.id));
-      options[slot] = options[slot].filter((meal) => keep.has(meal.id));
+      // At least three, and for snacks at least as many as a day holds, so no snack repeats within a day.
+      const least = slot === "snack" ? Math.max(3, snacks) : 3;
+      const keep = new Set((able.length >= least ? able : ranked.slice(0, least)).map((meal) => meal.id));
+      // A favourite stays in even when it can't reach the share on its own: the rest of the day makes up the protein.
+      options[slot] = options[slot].filter((meal) => keep.has(meal.id) || score(meal) > 0);
     }
   }
-  const snacks = snackCount(calories);
+  return options;
+}
+
+/**
+ * The week's meals before any swap: seven days, each [the main meals the person eats..., snacks...] as meal ids.
+ * A plain rotation with a different stride per slot, so the same pairings don't repeat. Meals holding something
+ * the person loves get their own turns: every other day, or every day with three or more favourites. Then every
+ * favourite the meals can hold is placed at least once.
+ */
+export function defaultPicks({ calories, proteinG, diet, prefs, pattern, maxMinutes, extraSnacks = 0 }) {
+  const p = readPrefs(prefs), score = lovedScore(p);
+  const { mains } = readPattern(pattern);
+  const wantSnacks = snacksFor(calories, pattern, extraSnacks);
+  const options = slotOptions({ calories, proteinG, diet, prefs: p, maxMinutes, snacks: wantSnacks });
+  // Never more snacks in a day than there are different snacks to give.
+  const snacks = Math.min(wantSnacks, options.snack.length);
+  const many = p.favorites.size + p.favoriteMeals.size >= 3;
   // A stride that shares no factor with the number of meals visits every one before repeating any.
   const gcd = (a, b) => (b ? gcd(b, a % b) : a);
   const stride = (count, want) => { let k = want; while (gcd(k, count) !== 1) k += 1; return k; };
-  const loved = (meal) => meal.items.some((item) => p.favorites.has(item.food));
-  // Every other day is a day for loved foods: its breakfast has one, and its lunch or its dinner, taking turns
-  // (or whichever of the two has such a meal). The other days run the plain rotation over the rest.
   const split = (slot) => {
-    const all = options[slot], fav = all.filter(loved), rest = all.filter((meal) => !loved(meal));
+    const all = options[slot];
+    const fav = all.filter((meal) => score(meal) > 0).sort((x, y) => score(y) - score(x)), rest = all.filter((meal) => !score(meal));
     return fav.length && rest.length ? { fav, rest } : { fav: [], rest: all };
   };
   const parts = Object.fromEntries(SLOTS.map((slot) => [slot, split(slot)]));
-  const lovedSlot = (d) => {
-    if (d % 2) return null;
-    const first = (d / 2) % 2 ? "dinner" : "lunch", second = first === "lunch" ? "dinner" : "lunch";
-    return parts[first].fav.length ? first : parts[second].fav.length ? second : null;
+  // Which of lunch and dinner is the loved one today: they take turns, and a slot without loved meals passes.
+  const both = ["lunch", "dinner"].filter((slot) => mains.includes(slot));
+  const lovedMain = (d) => {
+    if (!many && d % 2) return null;
+    const turn = many ? d : d / 2;
+    const order = turn % 2 ? [...both].reverse() : both;
+    return order.find((slot) => parts[slot].fav.length) ?? null;
   };
   const rotation = (slot, want, offset, isLovedDay) => {
     const { fav, rest } = parts[slot], k = stride(rest.length, want);
     let favTurn = 0, restTurn = 0;
     return Array.from({ length: 7 }, (_, d) => (fav.length && isLovedDay(d) ? fav[favTurn++ % fav.length] : rest[(restTurn++ * k + offset) % rest.length]).id);
   };
-  const breakfasts = rotation("breakfast", 1, 0, (d) => d % 2 === 0);
-  const lunches = rotation("lunch", 2, 1, (d) => lovedSlot(d) === "lunch");
-  const dinners = rotation("dinner", 3, 2, (d) => lovedSlot(d) === "dinner");
-  const snackFav = options.snack.filter(loved), snackRest = options.snack.filter((meal) => !loved(meal));
-  const snack = (d, s) => {
-    // With a loved snack food: on its days the first snack has it; every other snack comes from the rest in turn.
-    if (snackFav.length && snackRest.length >= snacks) {
-      if (d % 2) return snackRest[(d * snacks + s) % snackRest.length].id;
-      return (s === 0 ? snackFav[(d / 2) % snackFav.length] : snackRest[(d * (snacks - 1) + s - 1) % snackRest.length]).id;
-    }
-    return options.snack[(d * snacks + s) % options.snack.length].id;
+  const byMain = {
+    breakfast: rotation("breakfast", 1, 0, (d) => d % 2 === 0),
+    lunch: rotation("lunch", 2, 1, (d) => lovedMain(d) === "lunch"),
+    dinner: rotation("dinner", 3, 2, (d) => lovedMain(d) === "dinner"),
   };
-  return Array.from({ length: 7 }, (_, d) => [breakfasts[d], lunches[d], dinners[d], ...Array.from({ length: snacks }, (_, s) => snack(d, s))]);
+  const snackFav = parts.snack.fav, snackRest = parts.snack.rest;
+  const days = Array.from({ length: 7 }, (_, d) => {
+    const day = mains.map((slot) => byMain[slot][d]);
+    // Snacks: on a loved day the first one holds a favourite; the rest come round in turn, never twice in a day.
+    let turn = d * snacks;
+    for (let s = 0; s < snacks; s++) {
+      const loved = snackFav.length && s === 0 && (many || d % 2 === 0);
+      const pool = loved ? snackFav : snackRest;
+      let pick = null;
+      for (let tries = 0; tries < pool.length; tries++) {
+        const meal = pool[(loved ? Math.floor(d / (many ? 1 : 2)) + tries : turn++) % pool.length];
+        if (!day.includes(meal.id)) { pick = meal; break; }
+      }
+      day.push((pick ?? pool[0]).id);
+    }
+    return day;
+  });
+  // Every favourite the meals can hold shows up at least once: in its slot, on a day whose meal there isn't loved.
+  const slotOf = (i) => (i < mains.length ? mains[i] : "snack");
+  const has = (test) => days.some((day) => day.some((id) => test(MEAL_BY_ID.get(id))));
+  const wanted = [...[...p.favoriteMeals].map((id) => (meal) => meal.id === id),
+    ...[...p.favorites].map((food) => (meal) => options[meal.slot]?.some((o) => o.id === meal.id && o.items.some((item) => item.food === food)))];
+  for (const test of wanted) {
+    if (has(test)) continue;
+    let placed = false;
+    for (let d = 6; d >= 0 && !placed; d--) {
+      for (let i = 0; i < days[d].length && !placed; i++) {
+        const slot = slotOf(i), current = options[slot].find((o) => o.id === days[d][i]);
+        if (current && score(current) > 0) continue;
+        const meal = options[slot].find((o) => test(MEAL_BY_ID.get(o.id)) && !days[d].includes(o.id));
+        if (meal) { days[d][i] = meal.id; placed = true; }
+      }
+    }
+  }
+  return days;
 }
 
 const NUTRIENTS = ["kcal", "protein", "fibre", "satFat", "sodium"];
@@ -483,7 +650,7 @@ function buildDay(mealIds, diet, calories, proteinG, prefs) {
     const items = lines.filter((l) => l.mealIndex === mealIndex)
       .map((l) => ({ food: l.food, units: l.units, grams: l.units * FOODS[l.food].grams, base: l.base, ...(l.was ? { was: l.was } : {}) }));
     const totals = items.reduce((t, i) => add(t, amountOf(i.food, i.units)), zero());
-    return { id: meal.id, slot: meal.slot, name: meal.name, how: meal.how, items, totals };
+    return { id: meal.id, slot: meal.slot, mins: meal.mins, name: meal.name, how: meal.how, items, totals };
   });
   // What the day's meals add up to as written, before any sizing: the base for other people's shares.
   const writtenKcal = lines.reduce((t, l) => t + amountOf(l.food, l.base).kcal, 0);
@@ -493,21 +660,98 @@ function buildDay(mealIds, diet, calories, proteinG, prefs) {
 /**
  * Seven days of meals for these targets.
  * @param {{calories: number, proteinG: number, diet: string, picks?: string[][],
- *   prefs?: {dislikes?: Iterable<string>, favorites?: Iterable<string>, replace?: Record<string, string>}}} input
+ *   prefs?: {dislikes?: Iterable<string>, favorites?: Iterable<string>, favoriteMeals?: Iterable<string>,
+ *     allergies?: Iterable<string>, replace?: Record<string, string>},
+ *   pattern?: {breakfast?: boolean, lunch?: boolean, dinner?: boolean, snacks?: boolean},
+ *   maxMinutes?: number, sodiumMaxMg?: number}} input
  *   picks replaces the default rotation (the page's "swap" button); every id must be a meal this person can have.
- *   prefs: foods to leave out, foods to see more of, and `replace[food]`, the food to use in its place.
+ *   prefs: foods to leave out, foods and dishes to see more of, allergies (keys of ALLERGENS: every food that
+ *   holds one is left out of everything), and `replace[food]`, the food to use in its place.
  *   An item that stands in for another food carries `was`, the food it replaced.
+ *   pattern: which meals the person eats (all of them by default). maxMinutes: the cooking time a meal should
+ *   fit in, kept while enough meals do. sodiumMaxMg: the daily limit the week's average stays under.
+ *   Without picks, the planner adds snacks when the meals can't hold the calories (`snacksAdded` says how many),
+ *   trades a meal on any day still off its calories, then trades the saltiest meals while sodium is over.
  * @param {{kcal: number[], slots: string[]}} [input.household]
  *   Other people who eat the meals in `slots`, each as the energy their share is sized to (plan-household.mjs).
  *   Their share of a day is the day's meals as written, scaled to that energy; it is added to the person's own
  *   amounts as `cookUnits` / `cookGrams` on each item of a shared meal. The person's own amounts, totals and
  *   numbers don't change. Nothing about the other people is returned except those cooking amounts.
  */
-export function planWeek({ calories, proteinG, diet = "none", picks, prefs, household }) {
+export function planWeek({ calories, proteinG, diet = "none", picks, prefs, household, pattern, maxMinutes, sodiumMaxMg = 2300 }) {
   if (!DIETS.includes(diet)) throw new Error(`unknown diet ${diet}`);
   const p = readPrefs(prefs);
-  const chosen = picks ?? defaultPicks({ calories, proteinG, diet, prefs: p });
-  const days = chosen.map((ids) => buildDay(ids, diet, calories, proteinG, p));
+  let chosen = picks, days, snacksAdded = 0;
+  if (picks) days = picks.map((ids) => buildDay(ids, diet, calories, proteinG, p));
+  else {
+    // When the meals a person eats can't hold their calories without stretching past the portion limits, add a
+    // snack, up to the most a day has (ours).
+    for (;;) {
+      chosen = defaultPicks({ calories, proteinG, diet, prefs: p, pattern, maxMinutes, extraSnacks: snacksAdded });
+      days = chosen.map((ids) => buildDay(ids, diet, calories, proteinG, p));
+      const short = days.some((day) => day.totals.kcal < calories * (1 - CALORIE_TOLERANCE));
+      if (!short || snacksFor(calories, pattern, snacksAdded) >= MAX_SNACKS) break;
+      snacksAdded += 1;
+    }
+    const options = slotOptions({ calories, proteinG, diet, prefs: p, maxMinutes, snacks: snacksFor(calories, pattern, snacksAdded) }), score = lovedScore(p);
+    const { mains } = readPattern(pattern);
+    const slotOf = (i) => (i < mains.length ? mains[i] : "snack");
+    const gap = (day) => Math.abs(day.totals.kcal - calories);
+    const tolerance = calories * CALORIE_TOLERANCE;
+    // The trades below keep the week varied: no meal is used more than about its share of the week, plus one (ours).
+    const uses = (id) => chosen.reduce((n, ids) => n + ids.filter((x) => x === id).length, 0);
+    const cap = (slot) => {
+      const perDay = slot === "snack" ? chosen[0].length - mains.length : 1;
+      return Math.max(2, Math.ceil((7 * perDay) / options[slot].length) + 1);
+    };
+    // Each meal the day could take in place of meal i, built, with the day that makes.
+    const alternatives = (d, i) => options[slotOf(i)]
+      .filter((meal) => !chosen[d].includes(meal.id) && uses(meal.id) < cap(slotOf(i)))
+      .map((meal) => {
+        const ids = chosen[d].map((id, j) => (j === i ? meal.id : id));
+        return { id: meal.id, ids, day: buildDay(ids, diet, calories, proteinG, p) };
+      });
+    // A day the portion limits can't bring to its calories trades one meal that isn't a favourite: for the least
+    // used meal that brings the day onto its calories, or failing that the one that brings it closest. A few times
+    // at most (ours).
+    days.forEach((day, d) => {
+      for (let tries = 0; tries < 3 && gap(days[d]) > tolerance; tries++) {
+        let best = null;
+        const better = (alt) => {
+          if (!best) return gap(alt.day) < gap(days[d]);
+          const inAlt = gap(alt.day) <= tolerance, inBest = gap(best.day) <= tolerance;
+          if (inAlt !== inBest) return inAlt;
+          return inAlt ? uses(alt.id) < uses(best.id) || (uses(alt.id) === uses(best.id) && gap(alt.day) < gap(best.day)) : gap(alt.day) < gap(best.day);
+        };
+        days[d].meals.forEach((meal, i) => {
+          if (score(MEAL_BY_ID.get(meal.id)) > 0) return;
+          for (const alt of alternatives(d, i)) if (better(alt)) best = alt;
+        });
+        if (!best) break;
+        chosen[d] = best.ids; days[d] = best.day;
+      }
+    });
+    // Sodium from the foods alone stays under the person's limit on average: while it is over, the saltiest meal
+    // that isn't a favourite gives way to the least salty one its slot can take that day without taking the day
+    // off its calories (ours).
+    const average = () => days.reduce((t, day) => t + day.totals.sodium, 0) / days.length;
+    const tried = new Set();
+    for (let guard = 0; guard < 40 && average() > sodiumMaxMg; guard++) {
+      let worst = null;
+      days.forEach((day, d) => day.meals.forEach((meal, i) => {
+        if (tried.has(`${d}-${i}`) || score(MEAL_BY_ID.get(meal.id)) > 0) return;
+        if (!worst || meal.totals.sodium > worst.sodium) worst = { d, i, sodium: meal.totals.sodium };
+      }));
+      if (!worst) break;
+      tried.add(`${worst.d}-${worst.i}`);
+      let best = null;
+      for (const alt of alternatives(worst.d, worst.i)) {
+        if (gap(alt.day) > Math.max(tolerance, gap(days[worst.d]))) continue;
+        if (alt.day.totals.sodium < (best ? best.day : days[worst.d]).totals.sodium) best = alt;
+      }
+      if (best) { chosen[worst.d] = best.ids; days[worst.d] = best.day; }
+    }
+  }
   const others = household?.kcal ?? [];
   if (others.some((k) => !(k > 0 && k < 6000))) throw new Error("household energy must be a positive number of kcal");
   const shared = new Set(others.length ? household.slots ?? SLOTS : []);
@@ -532,7 +776,7 @@ export function planWeek({ calories, proteinG, diet = "none", picks, prefs, hous
   const average = zero();
   for (const day of days) add(average, day.totals);
   for (const n of NUTRIENTS) average[n] /= days.length;
-  return { picks: chosen, days, average, grocery: groceryList(days), people: 1 + others.length, sharedSlots: [...shared] };
+  return { picks: chosen, days, average, grocery: groceryList(days), people: 1 + others.length, sharedSlots: [...shared], snacksAdded };
 }
 
 export const AISLES = Object.freeze(["Produce", "Meat and fish", "Dairy and eggs", "Refrigerated", "Frozen", "Bakery", "Pantry"]);
