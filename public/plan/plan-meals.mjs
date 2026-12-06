@@ -466,8 +466,59 @@ function withinTime(options, slot, maxMinutes, keep) {
 /** How much a meal holds of what the person asked for: each favourite food in it, and a favourite dish counts double. */
 const lovedScore = (p) => (meal) => meal.items.filter((item) => p.favorites.has(item.food)).length + (p.favoriteMeals.has(meal.id) ? 2 : 0);
 
+/**
+ * How many different meals each slot draws from, for a person who wants a simpler week (ours). "lots" draws from
+ * every meal their answers allow. A day never holds the same snack twice, so snacks keep at least as many as a day has.
+ */
+export const VARIETY = Object.freeze({
+  simple: Object.freeze({ breakfast: 2, lunch: 2, dinner: 3, snack: 2 }),
+  mix: Object.freeze({ breakfast: 3, lunch: 4, dinner: 5, snack: 3 }),
+  lots: null,
+});
+export const VARIETY_LEVELS = Object.freeze(Object.keys(VARIETY));
+
+/**
+ * Keeps the meals a simpler week draws from, slot by slot (dinners first, then lunches, breakfasts and snacks), one
+ * meal at a time: the one holding the most loved foods or dishes not yet kept, then a loved meal, then the one adding
+ * the fewest foods the week isn't already buying (so a simple week has a shorter grocery list), then the slot's own
+ * order. A loved food or dish the limits still leave out comes back in the meal holding it that adds the fewest new
+ * foods. Only the slots the person eats are narrowed.
+ */
+function narrow(options, limits, p, slots, snacks) {
+  const ahead = (a, b) => { const i = a.findIndex((x, j) => x !== b[j]); return i >= 0 && a[i] > b[i]; };
+  const score = lovedScore(p), order = ["dinner", "lunch", "breakfast", "snack"].filter((slot) => slots.includes(slot));
+  const loves = [...[...p.favoriteMeals].map((id) => (meal) => meal.id === id),
+    ...[...p.favorites].map((food) => (meal) => meal.items.some((item) => item.food === food))]
+    .filter((test) => order.some((slot) => options[slot].some(test)));
+  const keep = Object.fromEntries(order.map((slot) => [slot, []])), buying = new Set();
+  const kept = (test) => order.some((slot) => keep[slot].some(test));
+  const adds = (meal) => new Set(meal.items.map((item) => item.food).filter((food) => !buying.has(food))).size;
+  const take = (slot, meal) => { keep[slot].push(meal); for (const item of meal.items) buying.add(item.food); };
+  for (const slot of order) {
+    const want = Math.min(options[slot].length, slot === "snack" ? Math.max(limits.snack, snacks) : limits[slot]);
+    while (keep[slot].length < want) {
+      let best = null, bestKey;
+      for (const meal of options[slot]) {
+        if (keep[slot].includes(meal)) continue;
+        const key = [loves.filter((test) => test(meal) && !kept(test)).length, score(meal) > 0 ? 1 : 0, -adds(meal)];
+        if (!best || ahead(key, bestKey)) { best = meal; bestKey = key; }
+      }
+      take(slot, best);
+    }
+  }
+  for (const test of loves) {
+    if (kept(test)) continue;
+    let best = null, bestSlot;
+    for (const slot of order) for (const meal of options[slot]) if (test(meal) && (!best || adds(meal) < adds(best))) { best = meal; bestSlot = slot; }
+    take(bestSlot, best);
+  }
+  for (const slot of order) options[slot] = options[slot].filter((meal) => keep[slot].includes(meal));
+  return options;
+}
+
 /** The meals each slot draws from for this person, in the order the rotation uses them. */
-function slotOptions({ calories, proteinG, diet, prefs, maxMinutes, snacks = 1 }) {
+function slotOptions({ calories, proteinG, diet, prefs, maxMinutes, snacks = 1, variety = "lots", slots = SLOTS }) {
+  if (!(variety in VARIETY)) throw new Error(`unknown variety ${variety}`);
   const p = readPrefs(prefs), score = lovedScore(p);
   const options = Object.fromEntries(SLOTS.map((slot) => [slot, withinTime(mealOptions(diet, slot, p), slot, maxMinutes, (meal) => score(meal) > 0)]));
   for (const slot of SLOTS) if (!options[slot].length) throw new Error(`no ${slot} can be made for this diet and these food choices`);
@@ -487,7 +538,7 @@ function slotOptions({ calories, proteinG, diet, prefs, maxMinutes, snacks = 1 }
       options[slot] = options[slot].filter((meal) => keep.has(meal.id) || score(meal) > 0);
     }
   }
-  return options;
+  return VARIETY[variety] ? narrow(options, VARIETY[variety], p, slots, snacks) : options;
 }
 
 /**
@@ -496,11 +547,12 @@ function slotOptions({ calories, proteinG, diet, prefs, maxMinutes, snacks = 1 }
  * the person loves get their own turns: every other day, or every day with three or more favourites. Then every
  * favourite the meals can hold is placed at least once.
  */
-export function defaultPicks({ calories, proteinG, diet, prefs, pattern, maxMinutes, extraSnacks = 0 }) {
+export function defaultPicks({ calories, proteinG, diet, prefs, pattern, maxMinutes, extraSnacks = 0, variety }) {
   const p = readPrefs(prefs), score = lovedScore(p);
   const { mains } = readPattern(pattern);
   const wantSnacks = snacksFor(calories, pattern, extraSnacks);
-  const options = slotOptions({ calories, proteinG, diet, prefs: p, maxMinutes, snacks: wantSnacks });
+  const options = slotOptions({ calories, proteinG, diet, prefs: p, maxMinutes, snacks: wantSnacks, variety,
+    slots: wantSnacks ? [...mains, "snack"] : mains });
   // Never more snacks in a day than there are different snacks to give.
   const snacks = Math.min(wantSnacks, options.snack.length);
   const many = p.favorites.size + p.favoriteMeals.size >= 3;
@@ -658,99 +710,126 @@ function buildDay(mealIds, diet, calories, proteinG, prefs) {
 }
 
 /**
+ * One automatic week at one variety level: the default rotation, snacks added while the meals can't hold the
+ * calories, then the calorie and sodium trades. Returns the picks, the days and the snacks added.
+ */
+function autoWeek({ calories, proteinG, diet, p, pattern, maxMinutes, sodiumMaxMg, variety }) {
+  let chosen, days, snacksAdded = 0;
+  // When the meals a person eats can't hold their calories without stretching past the portion limits, add a
+  // snack, up to the most a day has (ours).
+  for (;;) {
+    chosen = defaultPicks({ calories, proteinG, diet, prefs: p, pattern, maxMinutes, extraSnacks: snacksAdded, variety });
+    days = chosen.map((ids) => buildDay(ids, diet, calories, proteinG, p));
+    const short = days.some((day) => day.totals.kcal < calories * (1 - CALORIE_TOLERANCE));
+    if (!short || snacksFor(calories, pattern, snacksAdded) >= MAX_SNACKS) break;
+    snacksAdded += 1;
+  }
+  const { mains } = readPattern(pattern), snacks = snacksFor(calories, pattern, snacksAdded);
+  const options = slotOptions({ calories, proteinG, diet, prefs: p, maxMinutes, snacks, variety,
+    slots: snacks ? [...mains, "snack"] : mains }), score = lovedScore(p);
+  const slotOf = (i) => (i < mains.length ? mains[i] : "snack");
+  const gap = (day) => Math.abs(day.totals.kcal - calories);
+  const tolerance = calories * CALORIE_TOLERANCE;
+  // The trades below keep the week varied: no meal is used more than about its share of the week, plus one (ours).
+  const uses = (id) => chosen.reduce((n, ids) => n + ids.filter((x) => x === id).length, 0);
+  const cap = (slot) => {
+    const perDay = slot === "snack" ? chosen[0].length - mains.length : 1;
+    return Math.max(2, Math.ceil((7 * perDay) / options[slot].length) + 1);
+  };
+  // Each meal the day could take in place of meal i, built, with the day that makes.
+  const alternatives = (d, i) => options[slotOf(i)]
+    .filter((meal) => !chosen[d].includes(meal.id) && uses(meal.id) < cap(slotOf(i)))
+    .map((meal) => {
+      const ids = chosen[d].map((id, j) => (j === i ? meal.id : id));
+      return { id: meal.id, ids, day: buildDay(ids, diet, calories, proteinG, p) };
+    });
+  // A day the portion limits can't bring to its calories trades one meal that isn't a favourite: for the least
+  // used meal that brings the day onto its calories, or failing that the one that brings it closest. A few times
+  // at most (ours).
+  days.forEach((day, d) => {
+    for (let tries = 0; tries < 3 && gap(days[d]) > tolerance; tries++) {
+      let best = null;
+      const better = (alt) => {
+        if (!best) return gap(alt.day) < gap(days[d]);
+        const inAlt = gap(alt.day) <= tolerance, inBest = gap(best.day) <= tolerance;
+        if (inAlt !== inBest) return inAlt;
+        return inAlt ? uses(alt.id) < uses(best.id) || (uses(alt.id) === uses(best.id) && gap(alt.day) < gap(best.day)) : gap(alt.day) < gap(best.day);
+      };
+      days[d].meals.forEach((meal, i) => {
+        if (score(MEAL_BY_ID.get(meal.id)) > 0) return;
+        for (const alt of alternatives(d, i)) if (better(alt)) best = alt;
+      });
+      if (!best) break;
+      chosen[d] = best.ids; days[d] = best.day;
+    }
+  });
+  // Sodium from the foods alone stays under the person's limit on average: while it is over, the saltiest meal
+  // that isn't a favourite gives way to the least salty one its slot can take that day without taking the day
+  // off its calories (ours).
+  const average = () => days.reduce((t, day) => t + day.totals.sodium, 0) / days.length;
+  const tried = new Set();
+  for (let guard = 0; guard < 40 && average() > sodiumMaxMg; guard++) {
+    let worst = null;
+    days.forEach((day, d) => day.meals.forEach((meal, i) => {
+      if (tried.has(`${d}-${i}`) || score(MEAL_BY_ID.get(meal.id)) > 0) return;
+      if (!worst || meal.totals.sodium > worst.sodium) worst = { d, i, sodium: meal.totals.sodium };
+    }));
+    if (!worst) break;
+    tried.add(`${worst.d}-${worst.i}`);
+    let best = null;
+    for (const alt of alternatives(worst.d, worst.i)) {
+      if (gap(alt.day) > Math.max(tolerance, gap(days[worst.d]))) continue;
+      if (alt.day.totals.sodium < (best ? best.day : days[worst.d]).totals.sodium) best = alt;
+    }
+    if (best) { chosen[worst.d] = best.ids; days[worst.d] = best.day; }
+  }
+  return { chosen, days, snacksAdded };
+}
+
+/**
  * Seven days of meals for these targets.
  * @param {{calories: number, proteinG: number, diet: string, picks?: string[][],
  *   prefs?: {dislikes?: Iterable<string>, favorites?: Iterable<string>, favoriteMeals?: Iterable<string>,
  *     allergies?: Iterable<string>, replace?: Record<string, string>},
  *   pattern?: {breakfast?: boolean, lunch?: boolean, dinner?: boolean, snacks?: boolean},
- *   maxMinutes?: number, sodiumMaxMg?: number}} input
+ *   maxMinutes?: number, sodiumMaxMg?: number, variety?: string}} input
  *   picks replaces the default rotation (the page's "swap" button); every id must be a meal this person can have.
  *   prefs: foods to leave out, foods and dishes to see more of, allergies (keys of ALLERGENS: every food that
  *   holds one is left out of everything), and `replace[food]`, the food to use in its place.
  *   An item that stands in for another food carries `was`, the food it replaced.
  *   pattern: which meals the person eats (all of them by default). maxMinutes: the cooking time a meal should
  *   fit in, kept while enough meals do. sodiumMaxMg: the daily limit the week's average stays under.
+ *   variety: a key of VARIETY, how many different meals the week draws from ("lots", every one, by default).
  *   Without picks, the planner adds snacks when the meals can't hold the calories (`snacksAdded` says how many),
- *   trades a meal on any day still off its calories, then trades the saltiest meals while sodium is over.
+ *   trades a meal on any day still off its calories, then trades the saltiest meals while sodium is over. When a
+ *   simpler week still leaves a day off its calories or the sodium over the limit, it draws from more meals
+ *   instead; `variety` in the result is the level used (undefined when picks were given).
  * @param {{kcal: number[], slots: string[]}} [input.household]
  *   Other people who eat the meals in `slots`, each as the energy their share is sized to (plan-household.mjs).
  *   Their share of a day is the day's meals as written, scaled to that energy; it is added to the person's own
  *   amounts as `cookUnits` / `cookGrams` on each item of a shared meal. The person's own amounts, totals and
  *   numbers don't change. Nothing about the other people is returned except those cooking amounts.
  */
-export function planWeek({ calories, proteinG, diet = "none", picks, prefs, household, pattern, maxMinutes, sodiumMaxMg = 2300 }) {
+export function planWeek({ calories, proteinG, diet = "none", picks, prefs, household, pattern, maxMinutes, sodiumMaxMg = 2300, variety = "lots" }) {
   if (!DIETS.includes(diet)) throw new Error(`unknown diet ${diet}`);
+  if (!(variety in VARIETY)) throw new Error(`unknown variety ${variety}`);
   const p = readPrefs(prefs);
-  let chosen = picks, days, snacksAdded = 0;
+  let chosen = picks, days, snacksAdded = 0, used;
   if (picks) days = picks.map((ids) => buildDay(ids, diet, calories, proteinG, p));
   else {
-    // When the meals a person eats can't hold their calories without stretching past the portion limits, add a
-    // snack, up to the most a day has (ours).
-    for (;;) {
-      chosen = defaultPicks({ calories, proteinG, diet, prefs: p, pattern, maxMinutes, extraSnacks: snacksAdded });
-      days = chosen.map((ids) => buildDay(ids, diet, calories, proteinG, p));
-      const short = days.some((day) => day.totals.kcal < calories * (1 - CALORIE_TOLERANCE));
-      if (!short || snacksFor(calories, pattern, snacksAdded) >= MAX_SNACKS) break;
-      snacksAdded += 1;
+    // A simpler week that leaves a day off its calories, or the week's sodium over the limit, draws from more meals
+    // instead: the first level that keeps both, else the first that keeps the calories, else the widest.
+    const tolerance = calories * CALORIE_TOLERANCE, tries = [];
+    for (const level of VARIETY_LEVELS.slice(VARIETY_LEVELS.indexOf(variety))) {
+      const week = { level, ...autoWeek({ calories, proteinG, diet, p, pattern, maxMinutes, sodiumMaxMg, variety: level }) };
+      week.onCalories = week.days.every((day) => Math.abs(day.totals.kcal - calories) <= tolerance);
+      week.underSodium = week.days.reduce((t, day) => t + day.totals.sodium, 0) / week.days.length <= sodiumMaxMg;
+      tries.push(week);
+      if (week.onCalories && week.underSodium) break;
     }
-    const options = slotOptions({ calories, proteinG, diet, prefs: p, maxMinutes, snacks: snacksFor(calories, pattern, snacksAdded) }), score = lovedScore(p);
-    const { mains } = readPattern(pattern);
-    const slotOf = (i) => (i < mains.length ? mains[i] : "snack");
-    const gap = (day) => Math.abs(day.totals.kcal - calories);
-    const tolerance = calories * CALORIE_TOLERANCE;
-    // The trades below keep the week varied: no meal is used more than about its share of the week, plus one (ours).
-    const uses = (id) => chosen.reduce((n, ids) => n + ids.filter((x) => x === id).length, 0);
-    const cap = (slot) => {
-      const perDay = slot === "snack" ? chosen[0].length - mains.length : 1;
-      return Math.max(2, Math.ceil((7 * perDay) / options[slot].length) + 1);
-    };
-    // Each meal the day could take in place of meal i, built, with the day that makes.
-    const alternatives = (d, i) => options[slotOf(i)]
-      .filter((meal) => !chosen[d].includes(meal.id) && uses(meal.id) < cap(slotOf(i)))
-      .map((meal) => {
-        const ids = chosen[d].map((id, j) => (j === i ? meal.id : id));
-        return { id: meal.id, ids, day: buildDay(ids, diet, calories, proteinG, p) };
-      });
-    // A day the portion limits can't bring to its calories trades one meal that isn't a favourite: for the least
-    // used meal that brings the day onto its calories, or failing that the one that brings it closest. A few times
-    // at most (ours).
-    days.forEach((day, d) => {
-      for (let tries = 0; tries < 3 && gap(days[d]) > tolerance; tries++) {
-        let best = null;
-        const better = (alt) => {
-          if (!best) return gap(alt.day) < gap(days[d]);
-          const inAlt = gap(alt.day) <= tolerance, inBest = gap(best.day) <= tolerance;
-          if (inAlt !== inBest) return inAlt;
-          return inAlt ? uses(alt.id) < uses(best.id) || (uses(alt.id) === uses(best.id) && gap(alt.day) < gap(best.day)) : gap(alt.day) < gap(best.day);
-        };
-        days[d].meals.forEach((meal, i) => {
-          if (score(MEAL_BY_ID.get(meal.id)) > 0) return;
-          for (const alt of alternatives(d, i)) if (better(alt)) best = alt;
-        });
-        if (!best) break;
-        chosen[d] = best.ids; days[d] = best.day;
-      }
-    });
-    // Sodium from the foods alone stays under the person's limit on average: while it is over, the saltiest meal
-    // that isn't a favourite gives way to the least salty one its slot can take that day without taking the day
-    // off its calories (ours).
-    const average = () => days.reduce((t, day) => t + day.totals.sodium, 0) / days.length;
-    const tried = new Set();
-    for (let guard = 0; guard < 40 && average() > sodiumMaxMg; guard++) {
-      let worst = null;
-      days.forEach((day, d) => day.meals.forEach((meal, i) => {
-        if (tried.has(`${d}-${i}`) || score(MEAL_BY_ID.get(meal.id)) > 0) return;
-        if (!worst || meal.totals.sodium > worst.sodium) worst = { d, i, sodium: meal.totals.sodium };
-      }));
-      if (!worst) break;
-      tried.add(`${worst.d}-${worst.i}`);
-      let best = null;
-      for (const alt of alternatives(worst.d, worst.i)) {
-        if (gap(alt.day) > Math.max(tolerance, gap(days[worst.d]))) continue;
-        if (alt.day.totals.sodium < (best ? best.day : days[worst.d]).totals.sodium) best = alt;
-      }
-      if (best) { chosen[worst.d] = best.ids; days[worst.d] = best.day; }
-    }
+    const best = tries.find((week) => week.onCalories && week.underSodium) ?? tries.find((week) => week.onCalories) ?? tries.at(-1);
+    ({ chosen, days, snacksAdded } = best);
+    used = best.level;
   }
   const others = household?.kcal ?? [];
   if (others.some((k) => !(k > 0 && k < 6000))) throw new Error("household energy must be a positive number of kcal");
@@ -776,7 +855,7 @@ export function planWeek({ calories, proteinG, diet = "none", picks, prefs, hous
   const average = zero();
   for (const day of days) add(average, day.totals);
   for (const n of NUTRIENTS) average[n] /= days.length;
-  return { picks: chosen, days, average, grocery: groceryList(days), people: 1 + others.length, sharedSlots: [...shared], snacksAdded };
+  return { picks: chosen, days, average, grocery: groceryList(days), people: 1 + others.length, sharedSlots: [...shared], snacksAdded, variety: used };
 }
 
 export const AISLES = Object.freeze(["Produce", "Meat and fish", "Dairy and eggs", "Refrigerated", "Frozen", "Bakery", "Pantry"]);

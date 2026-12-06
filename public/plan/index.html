@@ -111,6 +111,11 @@
   .shop li { display: flex; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
   .shop .box { flex: none; width: 20px; height: 20px; border: 2px solid var(--ink-2); border-radius: 5px; margin-top: 3px; }
   .shop .chk { color: var(--muted); font-size: 14px; }
+  .shop .cost { margin-left: auto; flex: none; padding-left: 8px; color: var(--ink-2); font-size: 15px; white-space: nowrap; }
+  .cost-box { background: var(--green-soft); border-radius: 14px; padding: 14px 16px; margin: 12px 0 14px; break-inside: avoid; }
+  .cost-box .cost-n { font-family: var(--head); font-size: clamp(28px, 6vw, 36px); line-height: 1.1; margin: 0; }
+  .cost-box .cost-u { font-weight: 800; margin: 4px 0 6px; }
+  .cost-box .small { margin: 0; }
   .aisle { font-family: var(--body); font-weight: 800; font-size: 17px; letter-spacing: .02em; margin: 14px 0 2px; color: var(--green-dark); }
   .day { border-top: 2px solid var(--line); padding: 16px 0 6px; break-inside: avoid; }
   .day-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
@@ -306,6 +311,8 @@
           <button class="pill" type="button" id="foodsBtn">Foods I love or don't eat</button>
           <button class="pill" type="button" id="peopleBtn">Who eats with you</button>
         </div>
+        <p class="sheet-label" id="varietyHead">How much variety</p>
+        <div class="yours-row toggles" id="varietyRow" role="group" aria-labelledby="varietyHead"></div>
         <ul class="chips" id="changes" aria-label="Your changes. Tap one to undo it."></ul>
       </div>
       <div id="kidNotes"></div>
@@ -317,6 +324,8 @@
     <section class="block" aria-labelledby="shopHead">
       <h2 id="shopHead">Your grocery list for the week</h2>
       <p class="small" id="shopIntro">Everything the seven days use, rounded up to what you can buy. Meat, fish, rice, quinoa and pasta are listed raw or dry.</p>
+      <div class="cost-box" id="costBox"></div>
+      <div id="costNotes"></div>
       <div id="shopNotes"></div>
       <div id="shop"></div>
     </section>
@@ -341,6 +350,7 @@
         <li><b>Fiber and the upper share of calories from protein:</b> Institute of Medicine, <i>Dietary Reference Intakes</i> for macronutrients (2002/2005).</li>
         <li><b>Label words and Daily Values:</b> FDA, 21 CFR 101.9 and 101.54.</li>
         <li><b>How much to cook for the people who eat with you:</b> the same National Academies report (2023), its values for Americans of median height and weight by age and sex (Tables 7-5 to 7-10). The plan shows no numbers for them.</li>
+        <li><b>Grocery prices:</b> US Bureau of Labor Statistics, Average Price Data, US city average, October 2026, for the foods it prices; for the rest, USDA Economic Research Service, Fruit and Vegetable Prices (2023) and Purchase to Plate National Average Prices (2017–18), brought to October 2026 with the Consumer Price Index for each food group. For the foods BLS also prices, those older figures were a median 11 to 18% off, so the cost is a rough guide.</li>
         <li><b>Foods to hold back or change for children under 4:</b> American Academy of Pediatrics, “Choking Prevention for Babies &amp; Children” (HealthyChildren.org), and CDC, “Choking Hazards” (2026).</li>
       </ul>
       <p class="small"><b>Who this plan isn't for:</b> anyone under 20, pregnant or breastfeeding, with a health condition that affects what they eat or a diet set by a doctor or dietitian, with an eating disorder now or in the past, or training at an athlete's level. The equations weren't made for those cases.</p>
@@ -369,6 +379,7 @@ import { FOODS } from "/plan/plan-foods.mjs";
 import { AISLES, ALLERGENS, FOOD_LABELS, MAIN_SLOTS, MEALS, SLOTS, amountWords, describeItem, foodsOnDiet, labelCheck, leavesOutGluten, mealOptions, planWeek, shortSlots, substitutesFor } from "/plan/plan-meals.mjs";
 import { BY_KEY, MAX_PICKS, availability, quickPicks, search } from "/plan/plan-search.mjs";
 import { AGES, CHOKING, MAX_PEOPLE, personProblem, referenceEnergy, underFour, youngChild } from "/plan/plan-household.mjs";
+import { PRICE_MONTH, dayDollars, groceryCost, lineCost, lineWords, weekDollars } from "/plan/plan-cost.mjs";
 
 // ── Configuration ─────────────────────────────────────────────────────────────────────────────
 const CONFIG = {
@@ -395,14 +406,16 @@ const el = (tag, attrs = {}, ...children) => {
 
 // Everything the visitor answers lives here and nowhere else (see the PRIVACY RULE at the top).
 const answers = { screen: new Set(), goal: null, sex: null, age: null, heightCm: null, weightKg: null, activity: null, diet: null,
-  allergies: new Set(), avoid: new Set(), meals: new Set(["breakfast", "lunch", "dinner"]), snacks: true, cook: null,
-  loves: [], dislikes: [], struggles: new Set() };
+  allergies: new Set(), avoid: new Set(), meals: new Set(["breakfast", "lunch", "dinner"]), snacks: true, together: "me", cook: null,
+  variety: null, loves: [], dislikes: [], struggles: new Set() };
 const lead = { firstName: "", email: "", token: "" };
 let metric = false;
 
 // An event name and a step number only. Never an answer, never the email (CLAUDE.md).
 function track(name, step) {
   if (preview || !sid) return;
+  // A step only some people see would tell us their answer to the question before it, so it sends nothing.
+  if (name === "lead_question_viewed" && STEPS[step]?.[2]) return;
   try {
     fetch(CONFIG.apiBase + "/api/leads/event", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ event: name, sid, magnet: CONFIG.magnet, step }) }).catch(() => {});
@@ -434,20 +447,26 @@ const AVOID = ["Artificial Colors", "Added Sugars", "Artificial Sweeteners", "Se
   "MSG & Glutamates", "Palm Oil", "Carrageenan", "Gluten"];
 // How long a person wants to spend making a meal, and the limit the planner keeps to (ours).
 const COOK = [["quick", "15 to 20 minutes", 20], ["half_hour", "About 30 minutes", 30], ["any", "Longer is fine, I like to cook", undefined]];
+// How many different meals the week draws from (plan-meals.mjs VARIETY).
+const VARIETY_CHOICES = [["simple", "Keep it simple", "A few meals on repeat, and a shorter grocery list"],
+  ["mix", "Some variety", "Some meals repeat, some change"], ["lots", "Lots of variety", "As many different meals as your answers allow"]];
 const STRUGGLES = [
   ["time", "Not enough time to cook"], ["cravings", "Snacking and cravings"], ["eating_out", "Eating out or ordering in"],
   ["bored", "Getting bored of the same food"], ["waste", "Food going to waste"], ["others", "Cooking for other people"],
 ];
 
-// Each step and the part of the session it belongs to, shown above the question.
+// Each step, the part of the session it belongs to (shown above the question) and, for a step only some people
+// see, when it shows.
 const STEPS = [
   ["screen", "Before we start"],
   ["goal", "About you"], ["sex", "About you"], ["age", "About you"], ["body", "About you"], ["activity", "About you"],
   ["diet", "How you eat"], ["allergies", "How you eat"], ["avoid", "How you eat"], ["day", "How you eat"],
+  ["people", "How you eat", () => answers.together === "others"], ["cooking", "How you eat"],
   ["loves", "Your foods"], ["dislikes", "Your foods"],
   ["struggles", "What gets in the way"],
   ["gate", "Your plan"],
 ];
+const shows = (i) => !STEPS[i][2] || STEPS[i][2]();
 let step = -1;
 
 /** The diet the planner uses: the one picked, plus no gluten when gluten is on the avoid list. */
@@ -691,15 +710,38 @@ const RENDER = {
     })));
     const snacks = el("div", { class: "sheet-row toggles" }, toggle("Yes", answers.snacks, () => { answers.snacks = true; render(); }),
       toggle("No", !answers.snacks, () => { answers.snacks = false; render(); }));
-    const cook = tapList(COOK.map(([key, text]) => [key, text]), answers.cook, (v) => { answers.cook = v; render(); });
-    const go = nextButton("Next", () => {
-      if (!answers.cook) { msg.textContent = "Pick how long you like to spend making a meal."; msg.hidden = false; return; }
-      next();
-    });
+    const together = el("div", { class: "sheet-row toggles" }, toggle("Just me", answers.together === "me", () => { answers.together = "me"; render(); }),
+      toggle("Others too", answers.together === "others", () => { answers.together = "others"; render(); }));
     return [title("What does a normal day look like?"),
       el("p", { class: "sheet-label", text: "Which meals do you usually eat?" }), meals,
       el("p", { class: "sheet-label", text: "Snacks between meals?" }), snacks,
-      el("p", { class: "sheet-label", style: "margin-bottom:10px", text: "How long do you like to spend making a meal?" }), cook, msg, go];
+      el("p", { class: "sheet-label", text: "Who eats these meals?" }), together,
+      el("p", { class: "small", style: "margin-top:8px", text: answers.together === "others"
+        ? "Next you'll add them. We'll work out what to cook and buy for everyone."
+        : "Cooking for a partner or family? Pick “Others too” and the plan covers them." }), msg, nextButton("Next", next)];
+  },
+  people() {
+    const body = peopleEditor(render, sessionSlots());
+    const go = nextButton(household.people.length ? "Next" : "Skip: it's just me", () => {
+      if (!household.people.length) answers.together = "me";
+      next();
+    });
+    return [title("Who eats with you?"),
+      why("Add each person who shares your meals. We'll work out what to cook and buy for everyone."), ...body,
+      privateLine("Stays on this page. Never sent to us, never saved. The plan shows no numbers for them."), go];
+  },
+  cooking() {
+    const msg = el("p", { class: "error", role: "alert", hidden: "" });
+    const cook = tapList(COOK.map(([key, text]) => [key, text]), answers.cook, (v) => { answers.cook = v; render(); });
+    const variety = tapList(VARIETY_CHOICES, answers.variety, (v) => { answers.variety = v; render(); });
+    const go = nextButton("Next", () => {
+      const missing = !answers.cook ? "how long you like to spend making a meal" : !answers.variety ? "how much variety you want" : "";
+      if (missing) { msg.textContent = `Pick ${missing}.`; msg.hidden = false; return; }
+      next();
+    });
+    return [title("How do you like to cook?"),
+      el("p", { class: "sheet-label", style: "margin-bottom:10px", text: "How long do you like to spend making a meal?" }), cook,
+      el("p", { class: "sheet-label", style: "margin-bottom:10px", text: "How much variety do you want in a week?" }), variety, msg, go];
   },
   loves: () => searchStep("love"),
   dislikes: () => searchStep("avoid"),
@@ -732,9 +774,12 @@ function recapLines() {
   const eats = andList([...MAIN_SLOTS.filter((slot) => answers.meals.has(slot)), ...(answers.snacks ? ["snacks"] : [])]);
   const cook = COOK.find(([key]) => key === answers.cook);
   lines.push(`${eats[0].toUpperCase()}${eats.slice(1)}${cook && cook[2] ? `, with meals of about ${cook[2]} minutes or less to make` : ""}.`);
+  if (answers.variety) lines.push({ simple: "A simple week: a few meals on repeat, and a shorter grocery list.", mix: "Some meals that repeat and some that change.",
+    lots: "As many different meals as your answers allow." }[answers.variety]);
+  if (answers.together === "others" && household.people.length) lines.push(`What to cook for all ${household.people.length + 1} of you, with your own portion beside it.`);
   if (answers.struggles.size) lines.push(answers.struggles.size > 2 ? `Tips for the ${answers.struggles.size} things you said get in the way.`
     : `Tips for ${andList(STRUGGLES.filter(([key]) => answers.struggles.has(key)).map(([, text]) => text.toLowerCase()))}.`);
-  lines.push("Your daily calories, protein and fiber, and a grocery list.");
+  lines.push("Your daily calories, protein and fiber, and a grocery list with what it should cost.");
   return lines;
 }
 
@@ -742,14 +787,19 @@ function render() {
   const [key, section] = STEPS[step];
   $("stepBody").replaceChildren(...RENDER[key]());
   $("progress").hidden = false;
-  $("qCount").textContent = `${section} · ${step + 1} of ${STEPS.length}`;
-  $("qBar").style.width = `${Math.round(((step + 1) / STEPS.length) * 100)}%`;
+  // The count leaves out a step this person won't see.
+  const seen = STEPS.filter((_, i) => shows(i)), at = seen.indexOf(STEPS[step]) + 1;
+  $("qCount").textContent = `${section} · ${at} of ${seen.length}`;
+  $("qBar").style.width = `${Math.round((at / seen.length) * 100)}%`;
   $("backBtn").hidden = step === 0;
   const first = $("stepBody").querySelector("input:not([type=search]), select");
   if (first && key !== "screen") first.focus({ preventScroll: true });
 }
-function next() { step += 1; track("lead_question_viewed", step); render(); $("askCard").scrollIntoView({ block: "nearest" }); }
-$("backBtn").addEventListener("click", () => { if (step > 0) { step -= 1; render(); } });
+function next() {
+  do step += 1; while (!shows(step));
+  track("lead_question_viewed", step); render(); $("askCard").scrollIntoView({ block: "nearest" });
+}
+$("backBtn").addEventListener("click", () => { if (step > 0) { do step -= 1; while (!shows(step)); render(); } });
 
 // ── No numbers ────────────────────────────────────────────────────────────────────────────────
 const STOP = {
@@ -831,7 +881,7 @@ const fmt = (n) => n.toLocaleString("en-US");
 const GOAL_WORDS = Object.fromEntries(GOAL.map(([k, v]) => [k, v.toLowerCase()]));
 
 // The week of meals. `week` is rebuilt from `picks` whenever a meal is swapped.
-let targets = null, picks = null, plan = null, snacksAdded = 0;
+let targets = null, picks = null, plan = null, snacksAdded = 0, varietyUsed = null;
 // The visitor's own food choices: foods they don't eat, favorite foods, favorite dishes (catalog key -> meal ids),
 // allergies and chosen stand-ins. Like every other answer, they stay in this page's memory and are never sent.
 let prefs = { dislikes: new Set(), favorites: new Set(), dishes: new Map(), allergies: new Set(), replace: {} };
@@ -841,7 +891,7 @@ const plannerPrefs = (p = prefs) => ({ dislikes: p.dislikes, favorites: p.favori
 /** A fresh week for the current choices: the planner's own rotation, with its snacks and trades. */
 function freshPicks() {
   const week = planWeek({ ...targets, prefs: plannerPrefs() });
-  snacksAdded = week.snacksAdded;
+  snacksAdded = week.snacksAdded; varietyUsed = week.variety;
   return week.picks;
 }
 const SLOT_WORDS = { breakfast: "Breakfast", lunch: "Lunch", dinner: "Dinner", snack: "Snack" };
@@ -1004,55 +1054,67 @@ const mealSlot = (id) => SLOT_OF.get(id);
 const householdInput = () => (household.people.length
   ? { kcal: household.people.map(referenceEnergy), slots: eatenSlots().filter((slot) => household.slots.has(slot)) } : undefined);
 
+/** The meals the visitor said they eat, before there is a week: for the shared-meals question in the session. */
+const sessionSlots = () => [...MAIN_SLOTS.filter((slot) => answers.meals.has(slot)), ...(answers.snacks ? ["snack"] : [])];
+
+/**
+ * The people who eat with the visitor: the list, a form to add one, and which meals they share. Used in the session
+ * and in the sheet above the week. `changed` runs after every change; `slots` are the meals there are to share.
+ */
+function peopleEditor(changed, slots) {
+  const body = [];
+  if (household.people.length) {
+    body.push(el("ul", { class: "people" }, ...household.people.map((person, i) => el("li", {}, el("span", { text: personLabel(person) }),
+      pill("Remove", false, () => { household.people.splice(i, 1); changed(); })))));
+  }
+  if (household.people.length < MAX_PEOPLE) {
+    const age = el("select", { id: "personAge", "aria-label": "Age" }, ...AGES.map((value) => {
+      const option = el("option", { value, text: value === "under2" ? "Under 2" : value === "adult" ? "Adult (19 or over)" : `${value} years old` });
+      if (value === draft.age) option.selected = true;
+      return option;
+    }));
+    age.addEventListener("change", () => { draft.age = age.value; changed(); });
+    const box = el("div", { class: "add-box" }, el("p", { class: "sheet-label", style: "margin-top:0", text: household.people.length ? "Add another person" : "Add a person" }), age);
+    if (draft.age === "under2") {
+      box.append(note("small", "", (mark) => [el("p", { style: "margin:10px 0 0" },
+        "This plan doesn't cover children under 2. Babies start on breast milk or formula and begin solid foods at about 6 months, and their advice is different from here on.", mark("DGA"), " Their pediatrician can help.")]));
+    } else {
+      box.append(el("p", { class: "sheet-label", text: "Sex (used only to size their share)" }),
+        el("div", { class: "sheet-row" }, ...[["female", "Female"], ["male", "Male"], ["unspecified", "Not saying"]].map(([value, text]) =>
+          pill(text, draft.sex === value, () => { draft.sex = value; changed(); }))));
+      if (draft.age !== "2") {
+        box.append(el("p", { class: "sheet-label", text: "How active, for their age" }),
+          el("div", { class: "sheet-row" }, ...Object.entries(ACTIVITY_WORDS).map(([value, text]) =>
+            pill(text, draft.activity === value, () => { draft.activity = value; changed(); }))));
+      }
+      const add = el("button", { class: "btn", type: "button", text: "Add" });
+      add.addEventListener("click", () => {
+        if (personProblem(draft)) return;
+        household.people.push({ ...draft }); draft = { age: draft.age, sex: "unspecified", activity: "average" };
+        changed();
+      });
+      box.append(add);
+    }
+    body.push(box);
+  } else {
+    body.push(el("p", { class: "small", text: `That's the most this page plans for (${MAX_PEOPLE + 1} people).` }));
+  }
+  if (household.people.length && slots.length > 1) {
+    body.push(el("p", { class: "sheet-label", text: "Which meals do you eat together?" }),
+      el("div", { class: "sheet-row" }, ...slots.map((slot) => pill(SLOT_TITLES[slot], household.slots.has(slot), () => {
+        if (household.slots.has(slot) && slots.filter((s) => household.slots.has(s)).length === 1) return;     // at least one shared meal
+        if (household.slots.has(slot)) household.slots.delete(slot); else household.slots.add(slot);
+        changed();
+      }))));
+  }
+  return body;
+}
+
 function peopleSheet() {
   openSheet(() => {
     $("sheetTitle").textContent = "Who eats with you";
-    const body = [el("p", { class: "small", text: "Add the people who share these meals. The amounts become what to cook for everyone, with your own portion beside them, and the grocery list covers everyone. Nothing about them leaves this page, and the plan shows no numbers for them." })];
-    if (household.people.length) {
-      body.push(el("ul", { class: "people" }, ...household.people.map((person, i) => el("li", {}, el("span", { text: personLabel(person) }),
-        pill("Remove", false, () => { household.people.splice(i, 1); renderWeek(); sheetView(); })))));
-    }
-    if (household.people.length < MAX_PEOPLE) {
-      const age = el("select", { id: "personAge", "aria-label": "Age" }, ...AGES.map((value) => {
-        const option = el("option", { value, text: value === "under2" ? "Under 2" : value === "adult" ? "Adult (19 or over)" : `${value} years old` });
-        if (value === draft.age) option.selected = true;
-        return option;
-      }));
-      age.addEventListener("change", () => { draft.age = age.value; sheetView(); });
-      const box = el("div", { class: "add-box" }, el("p", { class: "sheet-label", style: "margin-top:0", text: "Add a person" }), age);
-      if (draft.age === "under2") {
-        box.append(note("small", "", (mark) => [el("p", { style: "margin:10px 0 0" },
-          "This plan doesn't cover children under 2. Babies start on breast milk or formula and begin solid foods at about 6 months, and their advice is different from here on.", mark("DGA"), " Their pediatrician can help.")]));
-      } else {
-        box.append(el("p", { class: "sheet-label", text: "Sex (used only to size their share)" }),
-          el("div", { class: "sheet-row" }, ...[["female", "Female"], ["male", "Male"], ["unspecified", "Not saying"]].map(([value, text]) =>
-            pill(text, draft.sex === value, () => { draft.sex = value; sheetView(); }))));
-        if (draft.age !== "2") {
-          box.append(el("p", { class: "sheet-label", text: "How active, for their age" }),
-            el("div", { class: "sheet-row" }, ...Object.entries(ACTIVITY_WORDS).map(([value, text]) =>
-              pill(text, draft.activity === value, () => { draft.activity = value; sheetView(); }))));
-        }
-        const add = el("button", { class: "btn", type: "button", text: "Add" });
-        add.addEventListener("click", () => {
-          if (personProblem(draft)) return;
-          household.people.push({ ...draft }); draft = { age: draft.age, sex: "unspecified", activity: "average" };
-          renderWeek(); sheetView();
-        });
-        box.append(add);
-      }
-      body.push(box);
-    } else {
-      body.push(el("p", { class: "small", text: `That's the most this page plans for (${MAX_PEOPLE + 1} people).` }));
-    }
-    if (household.people.length) {
-      body.push(el("p", { class: "sheet-label", text: "Which meals do you eat together?" }),
-        el("div", { class: "sheet-row" }, ...eatenSlots().map((slot) => pill(SLOT_TITLES[slot], household.slots.has(slot), () => {
-          if (household.slots.has(slot) && eatenSlots().filter((s) => household.slots.has(s)).length === 1) return;     // at least one shared meal
-          if (household.slots.has(slot)) household.slots.delete(slot); else household.slots.add(slot);
-          renderWeek(); sheetView();
-        }))));
-    }
-    $("sheetBody").replaceChildren(...body);
+    $("sheetBody").replaceChildren(el("p", { class: "small", text: "Add the people who share these meals. The amounts become what to cook for everyone, with your own portion beside them, and the grocery list covers everyone. Nothing about them leaves this page, and the plan shows no numbers for them." }),
+      ...peopleEditor(() => { renderWeek(); sheetView(); }, eatenSlots()));
   });
 }
 $("peopleBtn").addEventListener("click", peopleSheet);
@@ -1172,6 +1234,20 @@ function renderSession(week) {
       : `${plural(over.length, "meal")} of ${mainMeals.length} take${over.length === 1 ? "s" : ""} longer${lovedOver.length === over.length ? `, because ${over.length === 1 ? "it holds" : "they hold"} a favorite` : lovedOver.length ? ": some hold a favorite, and your other answers left too few quick ones" : ": your other answers left too few quick ones"}. Each meal shows its time.`);
   } else row("Time to cook", cook ? cook[1] : "No limit", "Meals of every length, from about 5 to 40 minutes. Each shows its time.");
 
+  const asked = VARIETY_CHOICES.find(([key]) => key === targets.variety);
+  const slotsHere = [...MAIN_SLOTS.filter((slot) => answers.meals.has(slot)), ...(snacks ? ["snack"] : [])];
+  const perSlot = slotsHere.map((slot) => plural(new Set(picks.flat().filter((id) => mealSlot(id) === slot)).size, SLOT_WORDS[slot].toLowerCase(), SLOT_PLURALS[slot]));
+  const lines = week.grocery.reduce((t, group) => t + group.items.length, 0);
+  row("Variety", asked[1], `${plural(new Set(picks.flat()).size, "different meal")} this week (${andList(perSlot)}), and ${plural(lines, "item")} on the grocery list.`
+    + (varietyUsed && varietyUsed !== targets.variety ? ` With fewer, we couldn't keep every day on your calories and the sodium under your limit, so this week uses more.` : "")
+    + " Change it above the week.");
+
+  if (week.people > 1) {
+    const shared = week.sharedSlots.length === eatenSlots().length ? "every meal" : andList(week.sharedSlots.map((slot) => SLOT_TITLES[slot].toLowerCase()));
+    row("Who eats with you", sentenceCase(household.people.map(personLabel)).join("; "),
+      `At ${shared}, the amounts are what to cook for all ${week.people} of you, with your portion beside them. The grocery list covers everyone. The plan shows no numbers for them.`);
+  } else row("Who eats with you", "Just you", "Everything is sized for you. Tap “Who eats with you” above the week to add people.");
+
   if (answers.struggles.size) row("What gets in the way", sentenceCase(STRUGGLES.filter(([key]) => answers.struggles.has(key)).map(([, text]) => text)).join("; "), "Your tips are below, worked out from this week's meals.");
   $("sessionRows").replaceChildren(...rows);
   renderTips(week);
@@ -1205,7 +1281,9 @@ function renderTips(week) {
     },
     bored: () => {
       const options = SLOTS.reduce((t, slot) => t + mealOptions(targets.diet, slot, plannerPrefs()).length, 0);
-      return tip(`This week has ${new Set(picks.flat()).size} different meals, out of the ${options} your answers allow. Tap Swap on any meal to see the others, or tap a food to switch it for the whole week.`);
+      return tip(`This week has ${new Set(picks.flat()).size} different meals, out of the ${options} your answers allow.`,
+        targets.variety !== "lots" ? ` For more, pick “Lots of variety” above the week.` : "",
+        " Tap Swap on any meal to see the others, or tap a food to switch it for the whole week.");
     },
     waste: () => {
       const fresh = [...new Set(meals.flatMap((m) => m.items.map((i) => i.food)))].filter((food) => FOODS[food].aisle === "Produce");
@@ -1216,7 +1294,7 @@ function renderTips(week) {
     },
     others: () => tip(household.people.length
       ? `Your week is sized for ${week.people} people. Tap “Who eats with you” above the week to change who's there or which meals you share.`
-      : "Tap “Who eats with you” above the week and add them. The amounts become what to cook for everyone, with your portion beside them, and the grocery list covers everyone."),
+      : "This week is sized for you alone. Tap “Who eats with you” above the week and add the people you cook for: the amounts become what to cook for everyone, with your portion beside them, and the grocery list covers everyone."),
   };
   listWithRefs("tips", "tipsRefs", STRUGGLES.filter(([key]) => answers.struggles.has(key)).map(([key]) => TIPS[key]()));
 }
@@ -1240,6 +1318,12 @@ function renderAllergyNote() {
 function renderWeek() {
   const week = planWeek({ ...targets, picks, prefs: plannerPrefs(), household: householdInput() });
   renderChanges();
+  // A new variety level makes a new week (the visitor's own meal swaps go with it).
+  $("varietyRow").replaceChildren(...VARIETY_CHOICES.map(([key, text]) => pill(text, targets.variety === key, () => {
+    if (targets.variety === key) return;
+    targets.variety = key; picks = freshPicks(); renderWeek();
+    $("varietyRow").querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
+  })));
   renderKidNotes(week);
   renderSession(week);
   renderAllergyNote();
@@ -1300,9 +1384,23 @@ function renderWeek() {
       if (noGluten && (FOODS[line.food].tags.includes("oats") || line.food === "corn_tortilla")) extra.push("labeled gluten-free");
       if (allergyCheck && labelCheck(line.food)) extra.push(allergyCheck);
       else if (line.checkLabel) extra.push("check the label");
+      const cost = lineCost(line);
       return el("li", {}, el("span", { class: "box", "aria-hidden": "true" }),
-        el("span", {}, el("b", { text: `${line.name}: ` }), line.amount, extra.length ? el("span", { class: "chk", text: ` (${extra.join("; ")})` }) : ""));
+        el("span", {}, el("b", { text: `${line.name}: ` }), line.amount, extra.length ? el("span", { class: "chk", text: ` (${extra.join("; ")})` }) : ""),
+        el("span", { class: "cost", text: cost == null ? "not priced" : lineWords(cost) }));
     }))]));
+  // What the list should cost: US average prices, rounded, and called an estimate (plan-cost.mjs, sources.md S-17).
+  const { total, unpriced } = groceryCost(week.grocery);
+  const listed = new Set(week.grocery.flatMap((group) => group.items.map((line) => line.food)));
+  const pantry = ["olive_oil", "brown_rice", "quinoa", "oats", "pasta", "peanut_butter", "almonds", "walnuts", "chia", "pumpkin_seeds"].filter((food) => listed.has(food));
+  $("costBox").replaceChildren(
+    el("p", { class: "cost-n", text: `About $${weekDollars(total)}` }),
+    el("p", { class: "cost-u", text: `for this week's list${others ? `, for all ${week.people} of you` : ""}: about $${dayDollars(total)} a day` }),
+    el("p", { class: "small", text: `An estimate from US average prices for ${PRICE_MONTH}. Yours will differ by store, region and brand.` }));
+  const costNotes = [];
+  if (pantry.length) costNotes.push(`Pantry foods like ${andList(pantry.slice(0, 2).map(lower))} are priced for the amount this week uses. The first time, you'll buy a whole bottle, jar or bag, so that shop costs more, and it lasts for weeks.`);
+  if (unpriced.length) costNotes.push(`${cap(andList(unpriced.map(lower)))} ${unpriced.length === 1 ? "isn't" : "aren't"} in the total: we haven't found a national average price for ${unpriced.length === 1 ? "it" : "them"}.`);
+  $("costNotes").replaceChildren(...costNotes.map((text) => el("p", { class: "small", text })));
 }
 
 
@@ -1365,7 +1463,7 @@ function showPlan() {
 
   const cook = COOK.find(([key]) => key === answers.cook);
   targets = { calories: plan.calories, proteinG: plan.proteinG, fibreG: plan.fibreG, satFatMaxG: plan.saturatedFatMaxG, sodiumMaxMg: plan.sodiumMaxMg,
-    diet: planDiet(), maxMinutes: cook ? cook[2] : undefined,
+    diet: planDiet(), maxMinutes: cook ? cook[2] : undefined, variety: answers.variety || "lots",
     pattern: { breakfast: answers.meals.has("breakfast"), lunch: answers.meals.has("lunch"), dinner: answers.meals.has("dinner"), snacks: answers.snacks } };
   const gluten = leavesOutGluten(targets.diet);
   // The session's food answers become the week's food choices. Picks the other answers rule out are kept aside,
@@ -1378,6 +1476,8 @@ function showPlan() {
     favorites: new Set(loves.filter((item) => item.ok && item.kind !== "dish").flatMap((item) => item.foods)),
     dishes: new Map(loves.filter((item) => item.ok && item.kind === "dish").map((item) => [item.key, item.meals])) };
   unplaced = loves.filter((item) => !item.ok).map((item) => [item.label, item.why]);
+  // People added in the session count only if the visitor kept "Others too".
+  if (answers.together !== "others") household.people.length = 0;
   picks = freshPicks();
   renderWeek();
 
