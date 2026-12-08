@@ -78,12 +78,13 @@ export const youngChild = ({ age }) => age !== "adult" && age !== "under2" && Nu
  * puts the source in a footnote.
  */
 export const CHOKING = Object.freeze([
-  [["almonds", "walnuts", "pumpkin_seeds", "chia"], "leave out of their portion", "S-13"],
+  [["almonds", "walnuts", "pumpkin_seeds", "chia", "cashews", "peanuts", "sunflower_seeds"], "leave out of their portion", "S-13"],
   [["peanut_butter"], "spread thinly, never in thick chunks", "S-13"],
   [["carrots"], "cook until soft, or grate", "S-13"],
-  [["apple"], "grate, or cook until soft", "S-13"],
-  [["chicken", "turkey", "beef"], "cut into pieces no bigger than half an inch", "S-13"],
+  [["apple", "pear"], "grate, or cook until soft", "S-13"],
+  [["peach", "mango", "pineapple"], "cut into pieces no bigger than half an inch", "S-13"],
+  [["chicken", "turkey", "beef", "chicken_thigh", "steak", "pork"], "cut into pieces no bigger than half an inch", "S-13"],
   [["cheddar", "mozzarella", "feta"], "grate, or cut small", "S-13"],
-  [["black_beans", "chickpeas", "edamame"], "mash", "S-14"],
-  [["blueberries", "strawberries"], "cut up", "S-14"],
+  [["black_beans", "chickpeas", "edamame", "pinto_beans", "kidney_beans"], "mash", "S-14"],
+  [["blueberries", "strawberries", "raspberries", "grapes"], "cut up", "S-14"],
 ]);
